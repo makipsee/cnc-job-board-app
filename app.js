@@ -1,0 +1,355 @@
+(function () {
+  "use strict";
+  var LS = "cnc-job-board-v1";
+  var state = { machines: [], settings: { employee: "", step: "", toolId: "", toolPw: "" } };
+  var P = window.TravelerParser;
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function load() {
+    try {
+      var r = localStorage.getItem(LS);
+      if (!r) return;
+      var s = JSON.parse(r);
+      state.machines = Array.isArray(s.machines) ? s.machines : [];
+      state.settings = Object.assign(state.settings, s.settings || {});
+    } catch (e) {}
+    state.machines.sort(natural);
+  }
+  var saveFailed = false;
+  function save() {
+    try { localStorage.setItem(LS, JSON.stringify(state)); saveFailed = false; }
+    catch (e) { saveFailed = true; }
+  }
+  function uid() { return "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function natural(a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }); }
+
+  /* ---------- machines ---------- */
+  function addMachines(names) {
+    var have = {};
+    state.machines.forEach(function (m) { have[m.name.toLowerCase()] = 1; });
+    names.forEach(function (n) {
+      n = n.trim();
+      if (!n || have[n.toLowerCase()]) return;
+      have[n.toLowerCase()] = 1;
+      state.machines.push({ id: uid(), name: n, job: null });
+    });
+    state.machines.sort(natural);
+    save(); renderAll();
+  }
+
+  function renderMachines() {
+    var host = $("machines"); host.textContent = "";
+    var n = state.machines.length, running = state.machines.filter(function (m) { return m.job; }).length;
+    $("count").textContent = n ? running + " running · " + (n - running) + " idle" : "";
+    if (!n) {
+      var box = el("div", "empty");
+      box.appendChild(el("h2", null, "Add your machines"));
+      box.appendChild(el("p", null, "Enter the machine names once. Each one becomes a tile you can tap when a job arrives."));
+      var row = el("div", "row");
+      var b1 = el("button", "btn primary", "Add CNC-01 to CNC-23"); b1.type = "button";
+      b1.onclick = function () { var a = []; for (var i = 1; i <= 23; i++) a.push("CNC-" + (i < 10 ? "0" : "") + i); addMachines(a); };
+      var b2 = el("button", "btn", "Type my own names"); b2.type = "button"; b2.onclick = openEditor;
+      row.appendChild(b1); row.appendChild(b2); box.appendChild(row); host.appendChild(box);
+      return;
+    }
+    var g = el("div", "grid");
+    state.machines.forEach(function (m) {
+      var t = el("button", "tile" + (m.job ? " run" : "")); t.type = "button";
+      t.appendChild(el("span", "name", m.name));
+      if (m.job) {
+        t.appendChild(el("span", "st", "Running"));
+        t.appendChild(el("span", "wo", "W/O " + m.job.wo));
+        t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
+      } else {
+        t.appendChild(el("span", "st", "Idle"));
+        t.appendChild(el("span", "q", "Tap to add a job"));
+      }
+      t.onclick = function () { openMachine(m.id); };
+      g.appendChild(t);
+    });
+    host.appendChild(g);
+  }
+
+  /* ---------- sheets ---------- */
+  function closeLayer() { $("layer").textContent = ""; }
+  function openSheet() {
+    closeLayer();
+    var scrim = el("div", "scrim"), sheet = el("div", "sheet");
+    scrim.appendChild(sheet);
+    scrim.addEventListener("click", function (e) { if (e.target === scrim) closeLayer(); });
+    $("layer").appendChild(scrim);
+    return sheet;
+  }
+  function field(label, id, val, mode) {
+    var f = el("div", "field"), l = el("label", null, label); l.htmlFor = id;
+    var i = document.createElement("input"); i.id = id; i.type = "text"; i.value = val == null ? "" : val; i.autocomplete = "off";
+    if (mode) i.inputMode = mode;
+    var hint = el("span", "hint"); hint.id = id + "-hint";
+    f.appendChild(l); f.appendChild(i); f.appendChild(hint);
+    i.addEventListener("input", function () { f.classList.remove("check"); hint.textContent = ""; });
+    return f;
+  }
+
+  /* ---------- reading the traveler on the phone ---------- */
+  var workerPromise = null;
+  var progressCb = null;
+  function getWorker() {
+    if (workerPromise) return workerPromise;
+    var base = new URL(".", location.href).href;
+    workerPromise = Tesseract.createWorker("eng", 1, {
+      workerPath: base + "vendor/worker.min.js",
+      corePath: base + "vendor/core",
+      langPath: base + "vendor/lang",
+      gzip: true,
+      logger: function (m) { if (progressCb && m.status === "recognizing text") progressCb(m.progress); }
+    }).catch(function (e) { workerPromise = null; throw e; });
+    return workerPromise;
+  }
+
+  function prepare(file) {
+    return new Promise(function (res, rej) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var s = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        var x = c.getContext("2d");
+        x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("load")); };
+      img.src = url;
+    });
+  }
+
+  // Up to three reads with different page layouts. Stops once two reads agree on everything.
+  function readTraveler(file, onStatus) {
+    var reads = [], modes = ["4", "6", "11"];
+    return Promise.all([prepare(file), getWorker()]).then(function (r) {
+      var canvas = r[0], worker = r[1];
+      function pass(i) {
+        var done = reads.length >= 2 && (function () {
+          var c = P.consensus(reads); return !c.check.wo && !c.check.orderQty && !c.check.manfQty;
+        })();
+        if (i >= modes.length || done) return P.consensus(reads);
+        onStatus("Reading the traveler… pass " + (i + 1), 0);
+        progressCb = function (p) { onStatus("Reading the traveler… pass " + (i + 1), p); };
+        return worker.setParameters({ tessedit_pageseg_mode: modes[i] }).then(function () {
+          return worker.recognize(canvas);
+        }).then(function (out) {
+          reads.push(P.parseTraveler(out.data.text));
+          return pass(i + 1);
+        });
+      }
+      return pass(0);
+    });
+  }
+
+  /* ---------- machine sheet ---------- */
+  function openMachine(id) {
+    var m = state.machines.filter(function (x) { return x.id === id; })[0]; if (!m) return;
+    var sheet = openSheet();
+    var head = el("div", "row"); head.appendChild(el("h2", null, m.name));
+    var x = el("button", "btn small", "Close"); x.type = "button"; x.onclick = closeLayer; head.appendChild(x);
+    sheet.appendChild(head);
+
+    getWorker().catch(function () {}); // warm up the reader while the sheet is open
+
+    var msg = el("p", "note");
+    var bar = el("div", "bar"), barFill = el("i"); bar.appendChild(barFill); bar.hidden = true;
+    var thumbHost = el("div");
+    var cam = document.createElement("input"); cam.type = "file"; cam.accept = "image/*"; cam.setAttribute("capture", "environment"); cam.hidden = true; cam.id = "camIn";
+    var gal = document.createElement("input"); gal.type = "file"; gal.accept = "image/*"; gal.hidden = true; gal.id = "galIn";
+
+    var scanRow = el("div", "row");
+    var sb = el("button", "btn primary", "Scan traveler"); sb.type = "button"; sb.onclick = function () { cam.click(); };
+    var gb = el("button", "btn", "Choose photo"); gb.type = "button"; gb.onclick = function () { gal.click(); };
+    scanRow.appendChild(sb); scanRow.appendChild(gb);
+
+    var fWo = field("Work order #", "fWo", m.job ? m.job.wo : "", "numeric");
+    var fOq = field("Order qty", "fOq", m.job ? m.job.orderQty : "", "numeric");
+    var fMq = field("Manfact qty", "fMq", m.job ? m.job.manfQty : "", "numeric");
+    var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq);
+
+    function handle(file) {
+      if (!file) return;
+      thumbHost.textContent = "";
+      var url = URL.createObjectURL(file);
+      var img = el("img", "thumb"); img.alt = "Traveler photo"; img.src = url; thumbHost.appendChild(img);
+      msg.className = "note"; msg.textContent = "Reading the traveler…";
+      bar.hidden = false; barFill.style.width = "0%";
+      sb.disabled = gb.disabled = true;
+      readTraveler(file, function (text, p) {
+        msg.textContent = text; barFill.style.width = Math.round(p * 100) + "%";
+      }).then(function (c) {
+        var map = { wo: fWo, orderQty: fOq, manfQty: fMq };
+        var vals = { wo: "fWo", orderQty: "fOq", manfQty: "fMq" };
+        var missing = [], doubt = [];
+        Object.keys(map).forEach(function (k) {
+          $(vals[k]).value = c.values[k] || "";
+          map[k].classList.remove("check"); $(vals[k] + "-hint").textContent = "";
+          if (!c.values[k]) { missing.push(k); map[k].classList.add("check"); $(vals[k] + "-hint").textContent = "NOT FOUND"; }
+          else if (c.check[k]) { doubt.push(k); map[k].classList.add("check"); $(vals[k] + "-hint").textContent = "CHECK"; }
+        });
+        var names = { wo: "work order", orderQty: "order qty", manfQty: "manfact qty" };
+        if (missing.length) { msg.className = "note err"; msg.textContent = "Could not read the " + missing.map(function (k) { return names[k]; }).join(", ") + ". Type it in, or retake the photo flat and close."; }
+        else if (doubt.length) { msg.className = "note warn"; msg.textContent = "Check the " + doubt.map(function (k) { return names[k]; }).join(", ") + " against the traveler before saving."; }
+        else { msg.className = "note"; msg.textContent = "Check these against the traveler, then tap Save job."; }
+      }).catch(function () {
+        msg.className = "note err";
+        msg.textContent = "The reader could not run. Type the numbers in. If it keeps failing, close the app and open it again with a connection once.";
+      }).then(function () {
+        bar.hidden = true; sb.disabled = gb.disabled = false;
+      });
+    }
+    cam.onchange = function () { handle(cam.files[0]); cam.value = ""; };
+    gal.onchange = function () { handle(gal.files[0]); gal.value = ""; };
+
+    var act = el("div", "row");
+    var sv = el("button", "btn primary", "Save job"); sv.type = "button";
+    sv.onclick = function () {
+      var wo = $("fWo").value.trim(), oq = $("fOq").value.trim(), mq = $("fMq").value.trim();
+      if (!wo) { msg.className = "note err"; msg.textContent = "Enter the work order number first."; return; }
+      m.job = { wo: wo, orderQty: oq, manfQty: mq, at: new Date().toISOString() };
+      save(); renderAll(); closeLayer();
+    };
+    act.appendChild(sv);
+    var bcHost = el("div"); bcHost.style.display = "grid"; bcHost.style.gap = "12px";
+    var bb = el("button", "btn", "Show barcodes"); bb.type = "button";
+    bb.onclick = function () {
+      if (bcHost.firstChild) { bcHost.textContent = ""; bb.textContent = "Show barcodes"; return; }
+      var s = state.settings;
+      var woNum = $("fWo").value.trim().replace(/^w/i, "");
+      bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
+      bcHost.appendChild(makeBc("Operation code", s.step));
+      bcHost.appendChild(makeBc("Employee number", s.employee));
+      bcHost.appendChild(makeBc("Machine number", m.name));
+      bcHost.appendChild(makeBc("Tool crib ID", s.toolId));
+      bcHost.appendChild(makeBc("Tool crib password", s.toolPw, true));
+      bb.textContent = "Hide barcodes";
+    };
+    act.appendChild(bb);
+    if (m.job) {
+      var clr = el("button", "btn danger", "Clear job"); clr.type = "button";
+      clr.onclick = function () { m.job = null; save(); renderAll(); closeLayer(); };
+      act.appendChild(clr);
+    }
+    [scanRow, thumbHost, bar, msg, fr, act, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
+    if (m.job && m.job.at) {
+      var d = new Date(m.job.at);
+      sheet.appendChild(el("p", "note", "Started " + d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })));
+    }
+  }
+
+  /* ---------- machine list editor + backup ---------- */
+  function openEditor() {
+    var sheet = openSheet();
+    var head = el("div", "row"); head.appendChild(el("h2", null, "Machines"));
+    var x = el("button", "btn small", "Done"); x.type = "button"; x.onclick = closeLayer; head.appendChild(x);
+    sheet.appendChild(head);
+    var list = el("div"); list.style.display = "grid"; list.style.gap = "8px";
+    state.machines.forEach(function (m) {
+      var r = el("div", "mrow");
+      var i = document.createElement("input"); i.type = "text"; i.value = m.name; i.id = "mn-" + m.id; i.setAttribute("aria-label", "Machine name");
+      i.onchange = function () {
+        var v = i.value.trim();
+        if (v && v !== m.name) { m.name = v; state.machines.sort(natural); save(); renderAll(); } else i.value = m.name;
+      };
+      var d = el("button", "btn small danger", "Remove"); d.type = "button";
+      d.onclick = function () {
+        if (d.dataset.sure) { state.machines = state.machines.filter(function (y) { return y.id !== m.id; }); save(); renderAll(); openEditor(); }
+        else { d.dataset.sure = "1"; d.textContent = "Tap again"; }
+      };
+      r.appendChild(i); r.appendChild(d); list.appendChild(r);
+    });
+    sheet.appendChild(list);
+    var f = el("div", "field"); var l = el("label", null, "Add machines (one name per line)"); l.htmlFor = "addTa";
+    var ta = document.createElement("textarea"); ta.id = "addTa"; ta.placeholder = "CNC-01\nCNC-02\nLathe A";
+    f.appendChild(l); f.appendChild(ta); sheet.appendChild(f);
+    var add = el("button", "btn primary", "Add to list"); add.type = "button";
+    add.onclick = function () { addMachines(ta.value.split(/\n/)); openEditor(); };
+    sheet.appendChild(add);
+
+    sheet.appendChild(el("hr", "sep"));
+    sheet.appendChild(el("p", "note", "Everything is saved on this phone only. Make a backup file before you clear browser data or change phones."));
+    var br = el("div", "row");
+    var ex = el("button", "btn", "Back up"); ex.type = "button";
+    ex.onclick = function () {
+      var blob = new Blob([JSON.stringify(state)], { type: "application/json" });
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "cnc-job-board-backup.json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    };
+    var im = el("button", "btn", "Restore"); im.type = "button";
+    var fi = document.createElement("input"); fi.type = "file"; fi.accept = "application/json,.json"; fi.hidden = true;
+    im.onclick = function () { fi.click(); };
+    var rmsg = el("p", "note");
+    fi.onchange = function () {
+      var file = fi.files[0]; if (!file) return;
+      file.text().then(function (t) {
+        var s = JSON.parse(t);
+        if (!s || !Array.isArray(s.machines)) throw new Error("bad");
+        state.machines = s.machines.filter(function (m) { return m && m.id && m.name; });
+        state.settings = Object.assign({ employee: "", step: "", toolId: "", toolPw: "" }, s.settings || {});
+        state.machines.sort(natural); save(); renderAll(); openEditor();
+      }).catch(function () { rmsg.className = "note err"; rmsg.textContent = "That file is not a backup from this app."; });
+    };
+    br.appendChild(ex); br.appendChild(im); sheet.appendChild(br); sheet.appendChild(rmsg); sheet.appendChild(fi);
+  }
+
+  /* ---------- barcodes ---------- */
+  var BC = { format: "CODE128", width: 3, height: 110, fontSize: 26, font: "IBM Plex Mono", margin: 10, background: "#ffffff", lineColor: "#000000" };
+  function makeBc(label, val, hide) {
+    var d = el("div", "bc"); d.appendChild(el("span", "lbl", label));
+    if (!val) { d.appendChild(el("p", "note", "Not set yet. Add it on the Barcodes tab.")); return d; }
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.appendChild(s);
+    try { JsBarcode(s, val, Object.assign({ displayValue: !hide }, BC)); }
+    catch (e) { d.removeChild(s); d.appendChild(el("p", "note", "This value cannot be made into a barcode.")); }
+    return d;
+  }
+  function drawBarcode(svgId, val, hide) {
+    var s = $(svgId); s.textContent = "";
+    if (!val) return;
+    try { JsBarcode(s, val, Object.assign({ displayValue: !hide }, BC)); } catch (e) {}
+  }
+  function renderBarcodes() {
+    var s = state.settings;
+    drawBarcode("bcStep", s.step); drawBarcode("bcEmp", s.employee); drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
+    $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
+      : (!s.employee && !s.step && !s.toolId && !s.toolPw ? "Type your employee number and operation code below to make your barcodes." : "");
+    [["inEmp", "employee"], ["inStep", "step"], ["inTool", "toolId"], ["inPw", "toolPw"]].forEach(function (p) {
+      if ($(p[0]) !== document.activeElement) $(p[0]).value = s[p[1]] || "";
+    });
+  }
+  function onSettingsInput() {
+    var s = state.settings;
+    s.employee = $("inEmp").value.trim(); s.step = $("inStep").value.trim(); s.toolId = $("inTool").value.trim(); s.toolPw = $("inPw").value.trim();
+    drawBarcode("bcStep", s.step); drawBarcode("bcEmp", s.employee); drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
+    save(); $("bcMsg").textContent = saveFailed ? "This browser would not save your changes." : "";
+  }
+
+  /* ---------- tabs and boot ---------- */
+  function tab(which) {
+    var m = which === "m";
+    $("viewMachines").hidden = !m; $("viewBarcodes").hidden = m;
+    $("tabM").setAttribute("aria-selected", m); $("tabB").setAttribute("aria-selected", !m);
+    $("editBtn").hidden = !m;
+    if (!m) renderBarcodes();
+  }
+  function renderAll() { renderMachines(); if (!$("viewBarcodes").hidden) renderBarcodes(); }
+
+  $("tabM").onclick = function () { tab("m"); }; $("tabB").onclick = function () { tab("b"); };
+  $("editBtn").onclick = openEditor;
+  ["inEmp", "inStep", "inTool", "inPw"].forEach(function (id) { $(id).oninput = onSettingsInput; });
+
+  load();
+  renderAll();
+
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  }
+})();

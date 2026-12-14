@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CNC job board</title>
+<meta name="theme-color" content="#0b6b57">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CNC jobs">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>CNC job board</h1>
+  <span class="count" id="count"></span>
+  <button class="btn small" id="editBtn" type="button">Edit machines</button>
+</header>
+
+<main>
+  <section id="viewMachines"><div id="machines"></div></section>
+  <section id="viewBarcodes" hidden>
+    <div class="bcwrap">
+      <h2>Your barcodes</h2>
+      <p class="note">Code 128. Hold the screen steady and scan with your handheld scanner. Change a value below and the barcode updates.</p>
+      <div class="bc"><span class="lbl">Operation code</span><svg id="bcStep" role="img" aria-label="Operation code barcode"></svg></div>
+      <div class="bc"><span class="lbl">Employee number</span><svg id="bcEmp" role="img" aria-label="Employee number barcode"></svg></div>
+      <div class="bc"><span class="lbl">Tool crib ID</span><svg id="bcTool" role="img" aria-label="Tool crib ID barcode"></svg></div>
+      <div class="bc"><span class="lbl">Tool crib password</span><svg id="bcPw" role="img" aria-label="Tool crib password barcode"></svg></div>
+      <div class="row">
+        <div class="field"><label for="inEmp">Employee number</label><input id="inEmp" type="text" autocapitalize="characters" autocomplete="off"></div>
+        <div class="field"><label for="inStep">Operation code</label><input id="inStep" type="text" autocomplete="off" inputmode="numeric"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="inTool">Tool crib ID</label><input id="inTool" type="text" autocapitalize="characters" autocomplete="off"></div>
+        <div class="field"><label for="inPw">Tool crib password</label><input id="inPw" type="text" autocomplete="off" autocapitalize="off"></div>
+      </div>
+      <p class="note" id="bcMsg"></p>
+    </div>
+  </section>
+</main>
+
+<nav role="tablist">
+  <button type="button" role="tab" id="tabM" aria-selected="true">Machines</button>
+  <button type="button" role="tab" id="tabB" aria-selected="false">Barcodes</button>
+</nav>
+
+<div id="layer"></div>
+
+<script src="vendor/JsBarcode.all.min.js"></script>
+<script src="vendor/tesseract.min.js"></script>
+<script src="parser.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
