@@ -38,6 +38,19 @@
         <div class="field"><label for="inTool">Tool crib ID</label><input id="inTool" type="text" autocapitalize="characters" autocomplete="off"></div>
         <div class="field"><label for="inPw">Tool crib password</label><input id="inPw" type="text" autocomplete="off" autocapitalize="off"></div>
       </div>
+      <hr class="sep">
+      <h2>Scan-all barcode</h2>
+      <p class="note">One barcode per machine that types several values in a row. Your scanner presses Enter after the last one by itself.</p>
+      <div class="row" id="comboFields">
+        <label class="chk"><input type="checkbox" id="cbWo"> Work order</label>
+        <label class="chk"><input type="checkbox" id="cbStep"> Operation code</label>
+        <label class="chk"><input type="checkbox" id="cbEmp"> Employee number</label>
+        <label class="chk"><input type="checkbox" id="cbMach"> Machine number</label>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="radio" name="sep" id="sepEnter" value="enter"> Enter between values</label>
+        <label class="chk"><input type="radio" name="sep" id="sepTab" value="tab"> Tab between values</label>
+      </div>
       <p class="note" id="bcMsg"></p>
     </div>
   </section>

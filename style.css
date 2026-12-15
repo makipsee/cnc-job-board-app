@@ -73,3 +73,11 @@ textarea{font:500 16px var(--mono);min-height:110px}
 .spin{display:inline-block;width:16px;height:16px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+
+.chk{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border:2px solid var(--line);border-radius:6px;background:var(--surface);font-weight:600;flex:1 1 150px}
+.chk input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.cap{font:600 14px var(--mono);color:#222;overflow-wrap:anywhere;text-align:center}
+.tapnote{font:600 12px var(--mono);color:#555;text-transform:uppercase;letter-spacing:.08em}
+.full{position:fixed;inset:0;z-index:40;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer}
+.full svg{max-width:none;height:auto;flex:none}
+.full .x{position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));text-align:center;font:600 13px var(--mono);color:#444}

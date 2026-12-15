@@ -1,18 +1,26 @@
 (function () {
   "use strict";
   var LS = "cnc-job-board-v1";
-  var state = { machines: [], settings: { employee: "", step: "", toolId: "", toolPw: "" } };
+  var state = { machines: [], settings: { employee: "", step: "", toolId: "", toolPw: "", combo: { sep: "enter", wo: true, step: true, emp: true, mach: true } } };
   var P = window.TravelerParser;
+  var SHOP_MACHINES = ["5-14","5-15","5-16","5-17","5-18","5-19","5-20","5-21","5-24","5-25","5-29","5-30",
+    "5-31","5-32","5-33","5-34","5-35","5-36","5-37","5-38","5-39","5-40","5-41"];
+  function shopList(keep) {
+    var jobs = {};
+    (keep || []).forEach(function (m) { if (m.job) jobs[m.name] = m.job; });
+    return SHOP_MACHINES.map(function (n) { return { id: "m-" + n, name: n, job: jobs[n] || null }; });
+  }
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function load() {
     try {
       var r = localStorage.getItem(LS);
-      if (!r) return;
+      if (!r) { state.machines = shopList(); save(); return; }
       var s = JSON.parse(r);
       state.machines = Array.isArray(s.machines) ? s.machines : [];
       state.settings = Object.assign(state.settings, s.settings || {});
+      state.settings.combo = Object.assign({ sep: "enter", wo: true, step: true, emp: true, mach: true }, state.settings.combo || {});
     } catch (e) {}
     state.machines.sort(natural);
   }
@@ -45,10 +53,10 @@
     if (!n) {
       var box = el("div", "empty");
       box.appendChild(el("h2", null, "Add your machines"));
-      box.appendChild(el("p", null, "Enter the machine names once. Each one becomes a tile you can tap when a job arrives."));
+      box.appendChild(el("p", null, "Each machine becomes a tile you can tap when a job arrives."));
       var row = el("div", "row");
-      var b1 = el("button", "btn primary", "Add CNC-01 to CNC-23"); b1.type = "button";
-      b1.onclick = function () { var a = []; for (var i = 1; i <= 23; i++) a.push("CNC-" + (i < 10 ? "0" : "") + i); addMachines(a); };
+      var b1 = el("button", "btn primary", "Add the shop machines (" + SHOP_MACHINES.length + ")"); b1.type = "button";
+      b1.onclick = function () { state.machines = shopList(); save(); renderAll(); };
       var b2 = el("button", "btn", "Type my own names"); b2.type = "button"; b2.onclick = openEditor;
       row.appendChild(b1); row.appendChild(b2); box.appendChild(row); host.appendChild(box);
       return;
@@ -219,17 +227,29 @@
     act.appendChild(sv);
     var bcHost = el("div"); bcHost.style.display = "grid"; bcHost.style.gap = "12px";
     var bb = el("button", "btn", "Show barcodes"); bb.type = "button";
-    bb.onclick = function () {
-      if (bcHost.firstChild) { bcHost.textContent = ""; bb.textContent = "Show barcodes"; return; }
-      var s = state.settings;
+    var cLab = el("label", "chk"), cBox = document.createElement("input");
+    cBox.type = "checkbox"; cBox.id = "cCheck"; cBox.checked = !!state.settings.combo.c;
+    cLab.appendChild(cBox); cLab.appendChild(document.createTextNode(" Add C after operation code"));
+    function buildBarcodes() {
+      var s = state.settings, useC = cBox.checked;
       var woNum = $("fWo").value.trim().replace(/^w/i, "");
+      bcHost.textContent = "";
+      bcHost.appendChild(makeCombo(m, $("fWo").value, useC));
       bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
       bcHost.appendChild(makeBc("Operation code", s.step));
+      if (useC) bcHost.appendChild(makeBc("C", "C"));
       bcHost.appendChild(makeBc("Employee number", s.employee));
       bcHost.appendChild(makeBc("Machine number", m.name));
       bcHost.appendChild(makeBc("Tool crib ID", s.toolId));
       bcHost.appendChild(makeBc("Tool crib password", s.toolPw, true));
-      bb.textContent = "Hide barcodes";
+    }
+    cBox.onchange = function () {
+      state.settings.combo.c = cBox.checked; save();
+      if (bcHost.firstChild) buildBarcodes();
+    };
+    bb.onclick = function () {
+      if (bcHost.firstChild) { bcHost.textContent = ""; bb.textContent = "Show barcodes"; return; }
+      buildBarcodes(); bb.textContent = "Hide barcodes";
     };
     act.appendChild(bb);
     if (m.job) {
@@ -237,7 +257,7 @@
       clr.onclick = function () { m.job = null; save(); renderAll(); closeLayer(); };
       act.appendChild(clr);
     }
-    [scanRow, thumbHost, bar, msg, fr, act, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
+    [scanRow, thumbHost, bar, msg, fr, act, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
     if (m.job && m.job.at) {
       var d = new Date(m.job.at);
       sheet.appendChild(el("p", "note", "Started " + d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })));
@@ -273,6 +293,12 @@
     add.onclick = function () { addMachines(ta.value.split(/\n/)); openEditor(); };
     sheet.appendChild(add);
 
+    var rs = el("button", "btn", "Reset to shop machine list"); rs.type = "button";
+    rs.onclick = function () {
+      if (rs.dataset.sure) { state.machines = shopList(state.machines); save(); renderAll(); openEditor(); }
+      else { rs.dataset.sure = "1"; rs.textContent = "Tap again to replace the list"; }
+    };
+    sheet.appendChild(rs);
     sheet.appendChild(el("hr", "sep"));
     sheet.appendChild(el("p", "note", "Everything is saved on this phone only. Make a backup file before you clear browser data or change phones."));
     var br = el("div", "row");
@@ -293,11 +319,56 @@
         var s = JSON.parse(t);
         if (!s || !Array.isArray(s.machines)) throw new Error("bad");
         state.machines = s.machines.filter(function (m) { return m && m.id && m.name; });
-        state.settings = Object.assign({ employee: "", step: "", toolId: "", toolPw: "" }, s.settings || {});
+        state.settings = Object.assign({ employee: "", step: "", toolId: "", toolPw: "", combo: { sep: "enter", wo: true, step: true, emp: true, mach: true } }, s.settings || {});
         state.machines.sort(natural); save(); renderAll(); openEditor();
       }).catch(function () { rmsg.className = "note err"; rmsg.textContent = "That file is not a backup from this app."; });
     };
     br.appendChild(ex); br.appendChild(im); sheet.appendChild(br); sheet.appendChild(rmsg); sheet.appendChild(fi);
+  }
+
+  /* ---------- scan-all barcode ---------- */
+  function comboParts(m, woRaw, useC) {
+    var s = state.settings, c = s.combo, parts = [], missing = [];
+    var woNum = String(woRaw || "").trim().replace(/^w/i, "");
+    function add(on, label, v) { if (!on) return; if (v) parts.push(v); else missing.push(label); }
+    add(c.wo, "work order", woNum ? "W" + woNum : "");
+    add(c.step, "operation code", s.step);
+    if (useC) parts.push("C");
+    add(c.emp, "employee number", s.employee);
+    add(c.mach, "machine number", m.name);
+    return { parts: parts, missing: missing };
+  }
+  function makeCombo(m, woRaw, useC) {
+    var c = state.settings.combo, r = comboParts(m, woRaw, useC);
+    var d = el("div", "bc"); d.appendChild(el("span", "lbl", "Scan all (one barcode)"));
+    if (!r.parts.length || r.missing.length) {
+      d.appendChild(el("p", "note", r.missing.length ? "Not ready. Missing: " + r.missing.join(", ") + "." : "Choose what goes in it on the Barcodes tab."));
+      return d;
+    }
+    var sepChar = c.sep === "tab" ? "\t" : "\r";
+    var value = r.parts.join(sepChar);
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.appendChild(svg);
+    try { JsBarcode(svg, value, { format: "CODE128", width: 2, height: 120, displayValue: false, margin: 10, background: "#ffffff", lineColor: "#000000" }); }
+    catch (e) { d.removeChild(svg); d.appendChild(el("p", "note", "This combination cannot be made into a barcode.")); return d; }
+    d.appendChild(el("span", "cap", r.parts.join(c.sep === "tab" ? "  \u21E5  " : "  \u21B5  ")));
+    d.appendChild(el("span", "tapnote", "Tap to enlarge"));
+    d.style.cursor = "pointer";
+    d.onclick = function () { enlarge(value); };
+    return d;
+  }
+  function enlarge(value) {
+    var box = el("div", "full");
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); box.appendChild(svg);
+    JsBarcode(svg, value, { format: "CODE128", width: 2, height: 160, displayValue: false, margin: 14, background: "#ffffff", lineColor: "#000000" });
+    var hint = el("div", "x");
+    function fit() {
+      svg.style.width = Math.round(window.innerWidth * 0.96) + "px"; svg.style.height = "auto";
+      hint.textContent = window.innerHeight > window.innerWidth ? "Turn your phone sideways for a wider barcode. Tap to close." : "Tap to close";
+    }
+    fit(); window.addEventListener("resize", fit);
+    box.appendChild(hint);
+    box.onclick = function () { window.removeEventListener("resize", fit); box.remove(); };
+    document.body.appendChild(box);
   }
 
   /* ---------- barcodes ---------- */
@@ -317,6 +388,7 @@
   }
   function renderBarcodes() {
     var s = state.settings;
+    syncCombo();
     drawBarcode("bcStep", s.step); drawBarcode("bcEmp", s.employee); drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
     $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
       : (!s.employee && !s.step && !s.toolId && !s.toolPw ? "Type your employee number and operation code below to make your barcodes." : "");
@@ -344,6 +416,14 @@
   $("tabM").onclick = function () { tab("m"); }; $("tabB").onclick = function () { tab("b"); };
   $("editBtn").onclick = openEditor;
   ["inEmp", "inStep", "inTool", "inPw"].forEach(function (id) { $(id).oninput = onSettingsInput; });
+  var CB = { cbWo: "wo", cbStep: "step", cbEmp: "emp", cbMach: "mach" };
+  function syncCombo() {
+    var c = state.settings.combo;
+    Object.keys(CB).forEach(function (id) { $(id).checked = !!c[CB[id]]; });
+    $("sepEnter").checked = c.sep !== "tab"; $("sepTab").checked = c.sep === "tab";
+  }
+  Object.keys(CB).forEach(function (id) { $(id).onchange = function () { state.settings.combo[CB[id]] = $(id).checked; save(); }; });
+  $("sepEnter").onchange = $("sepTab").onchange = function () { state.settings.combo.sep = $("sepTab").checked ? "tab" : "enter"; save(); };
 
   load();
   renderAll();
