@@ -17,6 +17,7 @@
 <header>
   <h1>CNC job board</h1>
   <span class="count" id="count"></span>
+  <span class="sync connecting" id="sync">Connecting…</span>
   <button class="btn small" id="editBtn" type="button">Edit machines</button>
 </header>
 
@@ -66,6 +67,10 @@
 <script src="vendor/JsBarcode.all.min.js"></script>
 <script src="vendor/tesseract.min.js"></script>
 <script src="parser.js"></script>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
+<script src="shared.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

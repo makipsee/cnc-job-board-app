@@ -1,0 +1,4 @@
+Firebase JavaScript SDK (vendor/firebase-*-compat.js), version 13.5.1
+Copyright Google LLC
+Licensed under the Apache License, Version 2.0. The full license text is the same as
+tesseract.js-core-LICENSE.txt in this folder, and is also at https://www.apache.org/licenses/LICENSE-2.0

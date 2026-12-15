@@ -48,8 +48,8 @@
 
   function renderMachines() {
     var host = $("machines"); host.textContent = "";
-    var n = state.machines.length, running = state.machines.filter(function (m) { return m.job; }).length;
-    $("count").textContent = n ? running + " running · " + (n - running) + " idle" : "";
+    var n = state.machines.length, running = state.machines.filter(function (m) { return m.job && !m.job.finished; }).length, finished = state.machines.filter(function (m) { return m.job && m.job.finished; }).length;
+    $("count").textContent = n ? running + " running · " + finished + " finished · " + (n - running - finished) + " idle" : "";
     if (!n) {
       var box = el("div", "empty");
       box.appendChild(el("h2", null, "Add your machines"));
@@ -63,24 +63,84 @@
     }
     var g = el("div", "grid");
     state.machines.forEach(function (m) {
-      var t = el("button", "tile" + (m.job ? " run" : "")); t.type = "button";
+      var fin = !!(m.job && m.job.finished);
+      var card = el("div", "card" + (m.job ? " hasjob" : "") + (fin ? " done" : ""));
+      var t = el("button", "tile" + (m.job ? (fin ? " done" : " run") : "")); t.type = "button";
       t.appendChild(el("span", "name", m.name));
       if (m.job) {
-        t.appendChild(el("span", "st", "Running"));
+        t.appendChild(el("span", "st", fin ? "Finished \u2713" : "Running"));
         t.appendChild(el("span", "wo", "W/O " + m.job.wo));
         t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
+        if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
+        if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "By " + m.job.finishedBy));
       } else {
         t.appendChild(el("span", "st", "Idle"));
         t.appendChild(el("span", "q", "Tap to add a job"));
       }
       t.onclick = function () { openMachine(m.id); };
-      g.appendChild(t);
+      card.appendChild(t);
+      if (m.job) card.appendChild(finishBox(m, "fin-" + m.id, "fin"));
+      g.appendChild(card);
     });
     host.appendChild(g);
   }
 
+  /* ---------- shared board (Firebase) ---------- */
+  var SB = window.SharedBoard, firstLive = true;
+  function whoAmI() { return state.settings.employee ? "Emp " + state.settings.employee : "Job board"; }
+  function pushJob(m) { if (SB) SB.setJob(m.name, m.job).catch(function () {}); }
+  function finishBox(m, id, cls) {
+    var lab = el("label", cls || "chk"), box = document.createElement("input");
+    box.type = "checkbox"; box.id = id; box.checked = !!m.job.finished;
+    lab.appendChild(box);
+    var txt = "Finished";
+    if (m.job.finished && cls !== "fin") {
+      var bits = [];
+      if (m.job.finishedBy) bits.push(m.job.finishedBy);
+      if (m.job.finishedAt) bits.push(new Date(m.job.finishedAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }));
+      if (bits.length) txt += " (" + bits.join(", ") + ")";
+    }
+    lab.appendChild(el("span", null, txt));
+    box.onchange = function () {
+      var on = box.checked;
+      m.job.finished = on; m.job.finishedBy = on ? whoAmI() : ""; m.job.finishedAt = on ? new Date().toISOString() : "";
+      save(); renderAll();
+      if (SB) SB.setFinished(m.name, on, m.job.finishedBy).catch(function () { pushJob(m); });
+    };
+    return lab;
+  }
+  function onRemote(map, fromCache) {
+    if (firstLive && !fromCache) {
+      firstLive = false;
+      // First time online: send up any job this phone had that the shared board does not have yet.
+      state.machines.forEach(function (m) { if (m.job && !(m.name in map)) pushJob(m); });
+    }
+    var changed = false;
+    state.machines.forEach(function (m) {
+      if (!(m.name in map)) return;
+      if (JSON.stringify(m.job || null) !== JSON.stringify(map[m.name] || null)) { m.job = map[m.name]; changed = true; }
+    });
+    if (changed) { save(); renderAll(); refreshOpenSheet(); }
+  }
+  var SYNC_TEXT = { connecting: "Connecting…", live: "Shared · live", sending: "Shared · sending…", offline: "Offline · will sync", error: "Not syncing", off: "Not syncing" };
+  function onSync(s) {
+    var e = $("sync"); if (!e) return;
+    e.textContent = SYNC_TEXT[s] || ""; e.className = "sync " + s;
+  }
+  var openId = null;
+  function refreshOpenSheet() {
+    // Another phone changed the job that is open here. Only the Finished tick is updated, so
+    // barcodes, a photo being read, or typing in progress are left alone.
+    if (!openId) return;
+    var m = state.machines.filter(function (x) { return x.id === openId; })[0];
+    var cur = $("finSheet"); if (!m || !cur) return;
+    var lab = cur.parentNode;
+    if (m.job) lab.parentNode.replaceChild(finishBox(m, "finSheet", "chk finbig"), lab);
+    else lab.parentNode.removeChild(lab);
+  }
+
   /* ---------- sheets ---------- */
-  function closeLayer() { $("layer").textContent = ""; }
+  function closeLayer() { $("layer").textContent = ""; openId = null; }
   function openSheet() {
     closeLayer();
     var scrim = el("div", "scrim"), sheet = el("div", "sheet");
@@ -159,10 +219,11 @@
   /* ---------- machine sheet ---------- */
   function openMachine(id) {
     var m = state.machines.filter(function (x) { return x.id === id; })[0]; if (!m) return;
-    var sheet = openSheet();
+    var sheet = openSheet(); openId = id;
     var head = el("div", "row"); head.appendChild(el("h2", null, m.name));
     var x = el("button", "btn small", "Close"); x.type = "button"; x.onclick = closeLayer; head.appendChild(x);
     sheet.appendChild(head);
+    if (m.job) sheet.appendChild(finishBox(m, "finSheet", "chk finbig"));
 
     getWorker().catch(function () {}); // warm up the reader while the sheet is open
 
@@ -181,6 +242,7 @@
     var fOq = field("Order qty", "fOq", m.job ? m.job.orderQty : "", "numeric");
     var fMq = field("Manfact qty", "fMq", m.job ? m.job.manfQty : "", "numeric");
     var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq);
+    var fLoc = field("Material location", "fLoc", m.job ? m.job.loc : "");
 
     function handle(file) {
       if (!file) return;
@@ -221,8 +283,10 @@
     sv.onclick = function () {
       var wo = $("fWo").value.trim(), oq = $("fOq").value.trim(), mq = $("fMq").value.trim();
       if (!wo) { msg.className = "note err"; msg.textContent = "Enter the work order number first."; return; }
-      m.job = { wo: wo, orderQty: oq, manfQty: mq, at: new Date().toISOString() };
-      save(); renderAll(); closeLayer();
+      var same = !!(m.job && m.job.wo === wo);
+      m.job = { wo: wo, orderQty: oq, manfQty: mq, loc: $("fLoc").value.trim(), at: (same && m.job.at) ? m.job.at : new Date().toISOString(),
+        finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "" };
+      save(); pushJob(m); renderAll(); closeLayer();
     };
     act.appendChild(sv);
     var bcHost = el("div"); bcHost.style.display = "grid"; bcHost.style.gap = "12px";
@@ -254,10 +318,10 @@
     act.appendChild(bb);
     if (m.job) {
       var clr = el("button", "btn danger", "Clear job"); clr.type = "button";
-      clr.onclick = function () { m.job = null; save(); renderAll(); closeLayer(); };
+      clr.onclick = function () { m.job = null; save(); pushJob(m); renderAll(); closeLayer(); };
       act.appendChild(clr);
     }
-    [scanRow, thumbHost, bar, msg, fr, act, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
+    [scanRow, thumbHost, bar, msg, fr, fLoc, act, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
     if (m.job && m.job.at) {
       var d = new Date(m.job.at);
       sheet.appendChild(el("p", "note", "Started " + d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })));
@@ -300,7 +364,7 @@
     };
     sheet.appendChild(rs);
     sheet.appendChild(el("hr", "sep"));
-    sheet.appendChild(el("p", "note", "Everything is saved on this phone only. Make a backup file before you clear browser data or change phones."));
+    sheet.appendChild(el("p", "note", "Jobs and the Finished ticks are shared with every phone. Your settings and machine list stay on this phone: make a backup file before you clear browser data or change phones."));
     var br = el("div", "row");
     var ex = el("button", "btn", "Back up"); ex.type = "button";
     ex.onclick = function () {
@@ -427,6 +491,7 @@
 
   load();
   renderAll();
+  if (SB) SB.start(onRemote, onSync); else onSync("off");
 
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   if ("serviceWorker" in navigator) {

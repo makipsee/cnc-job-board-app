@@ -1,9 +1,10 @@
 /* Keeps the app working without a connection. Bump VERSION when you replace the files. */
-var VERSION = "cnc-job-board-v4";
+var VERSION = "cnc-job-board-v5";
 var SHELL = [
   "./", "index.html", "style.css", "app.js", "parser.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png",
-  "vendor/JsBarcode.all.min.js", "vendor/tesseract.min.js", "vendor/worker.min.js",
+  "vendor/JsBarcode.all.min.js", "shared.js",
+  "vendor/firebase-app-compat.js", "vendor/firebase-auth-compat.js", "vendor/firebase-firestore-compat.js", "vendor/tesseract.min.js", "vendor/worker.min.js",
   "vendor/lang/eng.traineddata.gz",
   "fonts/barlow-condensed-latin-700-normal.woff2", "fonts/barlow-latin-400-normal.woff2",
   "fonts/barlow-latin-600-normal.woff2", "fonts/ibm-plex-mono-latin-500-normal.woff2",
