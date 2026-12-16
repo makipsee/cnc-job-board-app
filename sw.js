@@ -1,5 +1,5 @@
 /* Keeps the app working without a connection. Bump VERSION when you replace the files. */
-var VERSION = "cnc-job-board-v6";
+var VERSION = "cnc-job-board-v7";
 var SHELL = [
   "./", "index.html", "style.css", "app.js", "parser.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png",
@@ -12,7 +12,7 @@ var SHELL = [
 ];
 
 self.addEventListener("install", function (e) {
-  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: "reload" }); })); }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener("activate", function (e) {
