@@ -71,6 +71,13 @@
         });
       });
     },
+    setFields: function (name, fields) {
+      return init().then(function () {
+        var u = { updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+        Object.keys(fields).forEach(function (k) { u["job." + k] = fields[k]; });
+        return db.collection(COL).doc(key(name)).update(u);
+      });
+    },
     setFinished: function (name, done, by) {
       return init().then(function () {
         return db.collection(COL).doc(key(name)).update({

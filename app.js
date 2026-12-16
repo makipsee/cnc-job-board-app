@@ -64,11 +64,12 @@
     var g = el("div", "grid");
     state.machines.forEach(function (m) {
       var fin = !!(m.job && m.job.finished);
-      var card = el("div", "card" + (m.job ? " hasjob" : "") + (fin ? " done" : ""));
+      var scanned = !!(m.job && m.job.scannedIn && !m.job.scannedOut);
+      var card = el("div", "card" + (m.job ? " hasjob" : "") + (fin ? " done" : "") + (scanned ? " scanned" : ""));
       var t = el("button", "tile" + (m.job ? (fin ? " done" : " run") : "")); t.type = "button";
       t.appendChild(el("span", "name", m.name));
       if (m.job) {
-        t.appendChild(el("span", "st", fin ? "Finished \u2713" : "Running"));
+        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : "Running") + (scanned ? " · Scanned in" : (m.job.scannedOut ? " · Scanned out" : ""))));
         t.appendChild(el("span", "wo", "W/O " + m.job.wo));
         t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
@@ -285,7 +286,8 @@
       if (!wo) { msg.className = "note err"; msg.textContent = "Enter the work order number first."; return; }
       var same = !!(m.job && m.job.wo === wo);
       m.job = { wo: wo, orderQty: oq, manfQty: mq, loc: $("fLoc").value.trim(), at: (same && m.job.at) ? m.job.at : new Date().toISOString(),
-        finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "" };
+        finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "",
+        finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false };
       save(); pushJob(m); renderAll(); closeLayer();
     };
     act.appendChild(sv);
