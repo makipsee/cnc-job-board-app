@@ -95,3 +95,6 @@ textarea{font:500 16px var(--mono);min-height:110px}
 .tile.done .st{color:var(--done)}
 .card.done .fin{border-color:var(--done);color:var(--done)}
 .finbig{flex:none;border-color:var(--done)}
+
+/* QR codes */
+.bc svg.qr{max-width:280px}

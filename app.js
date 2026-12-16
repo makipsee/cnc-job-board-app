@@ -426,8 +426,8 @@
     JsBarcode(svg, value, { format: "CODE128", width: 2, height: 160, displayValue: false, margin: 14, background: "#ffffff", lineColor: "#000000" });
     var hint = el("div", "x");
     function fit() {
-      svg.style.width = Math.round(window.innerWidth * 0.96) + "px"; svg.style.height = "auto";
-      hint.textContent = window.innerHeight > window.innerWidth ? "Turn your phone sideways for a wider barcode. Tap to close." : "Tap to close";
+      svg.style.width = Math.round(Math.min(window.innerWidth, window.innerHeight - 60) * 0.92) + "px"; svg.style.height = "auto";
+      hint.textContent = "Tap to close";
     }
     fit(); window.addEventListener("resize", fit);
     box.appendChild(hint);
