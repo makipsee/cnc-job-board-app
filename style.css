@@ -104,3 +104,6 @@ textarea{font:500 16px var(--mono);min-height:110px}
 .card.scanned .tile .st{color:var(--fg)}
 .scanchk{flex:none;border-color:var(--hl)}
 .tile .q.cyc{color:var(--fg);font-weight:600}
+
+/* Header spans the full width so highlighted cards can't show beside it while scrolling */
+header{margin-left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1 * max(16px,env(safe-area-inset-right,0px)));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));z-index:15;padding-bottom:14px}
