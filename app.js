@@ -197,16 +197,79 @@
     });
   }
 
-  function isSticker(file, onProgress) {
-    return Promise.all([prepare(file, 2200), getWorker()]).then(function (r) {
+  // First look at the photo: reads it once and finds where the material sticker sits, if there is one.
+  // Returns the full-size picture, the text, and the sticker's box in that picture (or null).
+  // If the sticker is not found, a second, sharper look tries again, since on a full-page photo
+  // the sticker's print is small.
+  function firstLook(file, onProgress) {
+    return Promise.all([prepare(file, 4000), getWorker()]).then(function (r) {
+      var big = r[0], worker = r[1];
       progressCb = onProgress;
-      return r[1].setParameters({ tessedit_pageseg_mode: "4", tessedit_char_whitelist: "" }).then(function () {
-        return r[1].recognize(r[0]);
+      return lookFor(worker, big, 2200, "4").then(function (a) {
+        if (a.box) return { big: big, text: a.text, box: a.box };
+        if (Math.max(big.width, big.height) <= 2300) return { big: big, text: a.text, box: null };
+        return lookFor(worker, big, 4000, "11").then(function (b) {
+          return { big: big, text: a.text + "\n" + b.text, box: b.box };
+        });
       });
-    }).then(function (out) {
-      var t = out.data.text;
-      return /HEAT|MTRL|RAW\s*M/i.test(t) && !/ORDER\s*QTY|MAN\w*\s*QTY/i.test(t);
     });
+  }
+  function lookFor(worker, big, maxSide, psm) {
+    var small = shrink(big, maxSide), k = small.width / big.width;
+    return worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: "" }).then(function () {
+      return worker.recognize(small, {}, { text: true, blocks: true });
+    }).then(function (out) {
+      var lines = [];
+      (out.data.blocks || []).forEach(function (b) { (b.paragraphs || []).forEach(function (pg) { (pg.lines || []).forEach(function (l) { lines.push(l); }); }); });
+      if (!lines.length && out.data.lines) lines = out.data.lines;
+      var anchors = lines.filter(function (l) { return /HEAT|MTRL|RAW\s*M[AT]/i.test(l.text); });
+      var box = null;
+      if (anchors.length) {
+        var x0 = 1e9, y0 = 1e9, x1 = 0, y1 = 0, hs = [];
+        anchors.forEach(function (l) {
+          y0 = Math.min(y0, l.bbox.y0); x1 = Math.max(x1, l.bbox.x1); y1 = Math.max(y1, l.bbox.y1);
+          // Left edge and letter height come from the HEAT / RAW words themselves; a whole line's
+          // box can reach out to an inspection stamp beside the sticker.
+          var lx = 1e9;
+          (l.words || []).forEach(function (wd) {
+            if (/HEAT|RA[WMN]|MTRL/i.test(wd.text)) { hs.push(wd.bbox.y1 - wd.bbox.y0); lx = Math.min(lx, wd.bbox.x0); }
+          });
+          x0 = Math.min(x0, lx < 1e9 ? lx : l.bbox.x0);
+        });
+        if (!hs.length) anchors.forEach(function (l) { hs.push((l.bbox.y1 - l.bbox.y0) * 0.7); });
+        hs.sort(function (a, b) { return a - b; });
+        var lh = hs[Math.floor(hs.length / 2)];
+        var w = x1 - x0;
+        // The W/O and PART lines sit above HEAT #, and the W/O is printed larger, so reach up further.
+        box = { x0: x0 - 0.04 * w - lh, y0: y0 - 4.5 * lh, x1: x1 + 0.08 * w + lh, y1: y1 + 0.8 * lh };
+        box = { x0: Math.max(0, box.x0 / k), y0: Math.max(0, box.y0 / k), x1: Math.min(big.width, box.x1 / k), y1: Math.min(big.height, box.y1 / k), lh: lh / k };
+      }
+      return { text: out.data.text || "", box: box };
+    });
+  }
+  function shrink(big, maxSide) {
+    var k = Math.min(1, maxSide / Math.max(big.width, big.height));
+    if (k === 1) return big;
+    var c = document.createElement("canvas");
+    c.width = Math.round(big.width * k); c.height = Math.round(big.height * k);
+    c.getContext("2d").drawImage(big, 0, 0, c.width, c.height);
+    return c;
+  }
+  // Cuts the sticker out of the full picture and sizes it so its letters are about 65 pixels tall.
+  // The sticker is printed in dots; a light blur joins them into letters but can also smear them,
+  // so the reader tries a few blur levels and the most common answer wins.
+  function cropBox(big, b, blur) {
+    var w = Math.round(b.x1 - b.x0), h = Math.round(b.y1 - b.y0);
+    var z = Math.max(0.3, Math.min(3, 65 / Math.max(1, b.lh)));
+    var c = document.createElement("canvas");
+    c.width = Math.round(w * z); c.height = Math.round(h * z);
+    var x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+    x.imageSmoothingQuality = "high";
+    x.filter = "grayscale(1)" + (blur ? " blur(" + blur + "px)" : "");
+    x.drawImage(big, b.x0, b.y0, w, h, 0, 0, c.width, c.height);
+    x.filter = "none";
+    return c;
   }
 
   // Up to three reads with different page layouts. Stops once two reads agree on everything.
@@ -216,9 +279,13 @@
     return readPhoto(file, onStatus, P.parseSticker, ["wo", "heat", "material"], "Reading the material sticker", 3000,
       "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/#-. ");
   }
+  // file can be a photo file or a canvas that is already prepared.
   function readPhoto(file, onStatus, parse, fields, label, maxSide, whitelist) {
     var reads = [], modes = ["4", "6", "11"];
-    return Promise.all([prepare(file, maxSide), getWorker()]).then(function (r) {
+    // A list of canvases means: one pass on each, same layout mode.
+    if (Array.isArray(file)) modes = file.map(function () { return "6"; });
+    var src = Array.isArray(file) || file instanceof HTMLCanvasElement ? Promise.resolve(file) : prepare(file, maxSide);
+    return Promise.all([src, getWorker()]).then(function (r) {
       var canvas = r[0], worker = r[1];
       function pass(i) {
         var done = reads.length >= 2 && (function () {
@@ -228,7 +295,7 @@
         onStatus(label + "… pass " + (i + 1), 0);
         progressCb = function (p) { onStatus(label + "… pass " + (i + 1), p); };
         return worker.setParameters({ tessedit_pageseg_mode: modes[i], tessedit_char_whitelist: whitelist }).then(function () {
-          return worker.recognize(canvas);
+          return worker.recognize(Array.isArray(canvas) ? canvas[i] : canvas);
         }).then(function (out) {
           reads.push(parse(out.data.text));
           return pass(i + 1);
@@ -282,12 +349,11 @@
       if (!val) { f.classList.add("check"); $(id + "-hint").textContent = "NOT FOUND"; }
       else if (chk) { f.classList.add("check"); $(id + "-hint").textContent = "CHECK"; }
     }
-    function handleSticker(file) {
-      thumbHost.textContent = "";
-      var img = el("img", "thumb"); img.alt = "Material sticker photo"; img.src = URL.createObjectURL(file); thumbHost.appendChild(img);
+    // Each reader returns its own note; when a photo has both, the notes are joined.
+    function handleSticker(src) {
       msg.className = "note"; msg.textContent = "Reading the material sticker…";
-      barFill.style.width = "0%"; busy(true);
-      readSticker(file, function (text, p) {
+      barFill.style.width = "0%";
+      return readSticker(src, function (text, p) {
         msg.textContent = text; barFill.style.width = Math.round(p * 100) + "%";
       }).then(function (c) {
         var v = c.values;
@@ -306,61 +372,67 @@
         if (!v.material) missing.push("material type");
         if (v.wo && !cur) { $("fWo").value = v.wo; fWo.classList.remove("check"); $("fWo-hint").textContent = ""; }
         if (v.wo && cur && v.wo !== cur) {
-          msg.className = "note err";
-          msg.textContent = "Wrong sticker? It reads W/O " + v.wo + " but this job is W/O " + cur + ". Check it before saving.";
+          return { cls: "err", text: "Wrong sticker? It reads W/O " + v.wo + " but this job is W/O " + cur + "." };
         } else if (missing.length) {
-          msg.className = "note err"; msg.textContent = "Could not read the " + missing.join(", ") + ". Type it in, or retake the photo close and flat.";
+          return { cls: "err", text: "Could not read the " + missing.join(", ") + " on the sticker. Type it in, or retake the photo closer to the sticker." };
         } else if (c.check.heat || c.check.material) {
-          msg.className = "note warn";
-          msg.textContent = "Check the " + [c.check.material ? "material type" : "", c.check.heat ? "heat #" : ""].filter(Boolean).join(" and ") + " against the sticker before saving.";
-        } else {
-          msg.className = "note"; msg.textContent = (v.wo ? "Sticker W/O " + v.wo + " matches. " : "") + "Check these against the sticker, then tap Save job.";
+          return { cls: "warn", text: "Check the " + [c.check.material ? "material type" : "", c.check.heat ? "heat #" : ""].filter(Boolean).join(" and ") + " against the sticker." };
         }
-      }).catch(function () {
-        msg.className = "note err";
-        msg.textContent = "The reader could not run. Type the heat # and material in.";
-      }).then(function () { busy(false); });
+        return { cls: "", text: v.wo ? "Sticker W/O " + v.wo + " matches." : "Sticker read." };
+      }, function () {
+        return { cls: "err", text: "The sticker could not be read. Type the heat # and material in." };
+      });
     }
 
-    // One button for both: a quick first read decides if the photo is the material sticker
-    // (HEAT # / RAW MTRL lines) or the traveler header, then the matching reader runs.
+    // One button for both. A first read finds the material sticker, if the photo has one, and the
+    // traveler header, if it has that. The sticker is then cut out and read up close.
     function handle(file) {
       if (!file) return;
       thumbHost.textContent = "";
+      var img = el("img", "thumb"); img.alt = "Photo"; img.src = URL.createObjectURL(file); thumbHost.appendChild(img);
       msg.className = "note"; msg.textContent = "Looking at the photo…";
       barFill.style.width = "0%"; busy(true);
-      isSticker(file, function (p) { barFill.style.width = Math.round(p * 100) + "%"; }).then(function (yes) {
+      var notes = [];
+      firstLook(file, function (p) { barFill.style.width = Math.round(p * 100) + "%"; }).then(function (look) {
+        var hasHeader = /ORDER\s*QTY|MAN\w*\s*QTY/i.test(look.text);
+        var hasSticker = !!look.box || /HEAT|MTRL/i.test(look.text);
+        var steps = Promise.resolve();
+        if (hasHeader || !hasSticker) steps = steps.then(function () { return handleTraveler(shrink(look.big, 2200)); }).then(function (n) { notes.push(n); });
+        if (hasSticker) steps = steps.then(function () {
+          return handleSticker(look.box ? [2, 3, 0, 1].map(function (bl) { return cropBox(look.big, look.box, bl); }) : shrink(look.big, 3000));
+        }).then(function (n) { notes.push(n); });
+        else notes.push({ cls: "", text: "No material sticker found in this photo." });
+        return steps;
+      }, function () {
+        notes.push({ cls: "err", text: "The reader could not run. Type the numbers in. If it keeps failing, close the app and open it again with a connection once." });
+      }).then(function () {
+        var cls = notes.some(function (n) { return n.cls === "err"; }) ? "err" : notes.some(function (n) { return n.cls === "warn"; }) ? "warn" : "";
+        msg.className = "note" + (cls ? " " + cls : "");
+        msg.textContent = notes.map(function (n) { return n.text; }).join(" ") + " Check everything against the paper, then tap Save job.";
         busy(false);
-        if (yes) handleSticker(file); else handleTraveler(file);
-      }, function () { busy(false); handleTraveler(file); });
+      });
     }
-    function handleTraveler(file) {
-      thumbHost.textContent = "";
-      var url = URL.createObjectURL(file);
-      var img = el("img", "thumb"); img.alt = "Traveler photo"; img.src = url; thumbHost.appendChild(img);
+    function handleTraveler(src) {
       msg.className = "note"; msg.textContent = "Reading the traveler…";
-      barFill.style.width = "0%"; busy(true);
-      readTraveler(file, function (text, p) {
+      barFill.style.width = "0%";
+      return readTraveler(src, function (text, p) {
         msg.textContent = text; barFill.style.width = Math.round(p * 100) + "%";
       }).then(function (c) {
         var map = { wo: fWo, orderQty: fOq, manfQty: fMq };
         var vals = { wo: "fWo", orderQty: "fOq", manfQty: "fMq" };
         var missing = [], doubt = [];
         Object.keys(map).forEach(function (k) {
-          $(vals[k]).value = c.values[k] || "";
+          if (c.values[k]) $(vals[k]).value = c.values[k];
           map[k].classList.remove("check"); $(vals[k] + "-hint").textContent = "";
           if (!c.values[k]) { missing.push(k); map[k].classList.add("check"); $(vals[k] + "-hint").textContent = "NOT FOUND"; }
           else if (c.check[k]) { doubt.push(k); map[k].classList.add("check"); $(vals[k] + "-hint").textContent = "CHECK"; }
         });
         var names = { wo: "work order", orderQty: "order qty", manfQty: "manfact qty" };
-        if (missing.length) { msg.className = "note err"; msg.textContent = "Could not read the " + missing.map(function (k) { return names[k]; }).join(", ") + ". Type it in, or retake the photo flat and close."; }
-        else if (doubt.length) { msg.className = "note warn"; msg.textContent = "Check the " + doubt.map(function (k) { return names[k]; }).join(", ") + " against the traveler before saving."; }
-        else { msg.className = "note"; msg.textContent = "Check these against the traveler, then tap Save job."; }
-      }).catch(function () {
-        msg.className = "note err";
-        msg.textContent = "The reader could not run. Type the numbers in. If it keeps failing, close the app and open it again with a connection once.";
-      }).then(function () {
-        busy(false);
+        if (missing.length) return { cls: "err", text: "Could not read the " + missing.map(function (k) { return names[k]; }).join(", ") + ". Type it in, or retake the photo flat and close." };
+        if (doubt.length) return { cls: "warn", text: "Check the " + doubt.map(function (k) { return names[k]; }).join(", ") + " against the traveler." };
+        return { cls: "", text: "Traveler read." };
+      }, function () {
+        return { cls: "err", text: "The traveler could not be read. Type the numbers in." };
       });
     }
     cam.onchange = function () { handle(cam.files[0]); cam.value = ""; };

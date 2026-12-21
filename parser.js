@@ -92,10 +92,20 @@
     var m = t.match(/^(R[D0OG]|RND|HEX|HX|SQ)(.+)$/);
     var shape = "", rest = t;
     if (m) { shape = /^R/.test(m[1]) && m[1] !== "RND" ? "RD" : m[1]; rest = m[2]; }
-    var g = rest.match(/^([0-9OGDA]{3})(55|5S|S5|SS|35|3S|85|8S|S)$/);
-    if (g) rest = g[1].replace(/[OGDA]/g, "0") + "SS";
+    var g = rest.match(/^([0-9OGDAE]{3})(55|5S|S5|SS|35|3S|85|8S|ES|SE|E5|S)$/);
+    if (g) rest = nearGrade(g[1].replace(/[OGDAE]/g, "0")) + "SS";
     else if (shape && /^[0-9OGD]{3,4}$/.test(rest)) rest = rest.replace(/[OGD]/g, "0");
     return shape + rest;
+  }
+  // Stainless grades. A 3-digit SS grade one digit away from exactly one of these is taken as it.
+  var SS_GRADES = ["303", "304", "309", "310", "316", "317", "321", "347", "410", "416", "420", "430", "440"];
+  function nearGrade(d) {
+    if (SS_GRADES.indexOf(d) !== -1) return d;
+    var hits = SS_GRADES.filter(function (g) {
+      var n = 0; for (var i = 0; i < 3; i++) if (g[i] !== d[i]) n++;
+      return n === 1;
+    });
+    return hits.length === 1 ? hits[0] : d;
   }
   function fixMaterial(s) {
     return s.split(" ").map(function (tok) { return tok.indexOf("/") !== -1 ? tok : fixGrade(tok); }).join(" ");
@@ -111,7 +121,7 @@
       // HEAT #: value. The # is often read as 4, § or *, so take what comes after the colon.
       var h = L.match(/HEAT\s*\S?\s*[:;]\s*([A-Z0-9][A-Z0-9\-\/]*)/i) || L.match(/HEAT\s*[#*§]?\s*([A-Z0-9][A-Z0-9\-\/]*)/i);
       if (h && !out.heat) out.heat = h[1].toUpperCase();
-      var r = L.match(/M\s*T\s*R\s*L\s*[:;.]?\s*(.+)$/i) || L.match(/RAW\s*MAT\w*\s*[:;.]?\s*(.+)$/i);
+      var r = L.match(/(?:RA[WMNI]?\s*)?[MI1]\s*T\s*[RA]\s*L\s*[:;.]?\s*(\d.+)$/i) || L.match(/M\s*T\s*R\s*L\s*[:;.]?\s*(.+)$/i) || L.match(/RAW\s*MAT\w*\s*[:;.]?\s*(.+)$/i);
       if (r && !out.material) out.material = fixMaterial(r[1].replace(/^[:;.\s]+/, "").replace(/\s+/g, " ").trim().toUpperCase());
     });
     return out;
