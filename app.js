@@ -19,6 +19,7 @@
       if (!r) { state.machines = shopList(); save(); return; }
       var s = JSON.parse(r);
       state.machines = Array.isArray(s.machines) ? s.machines : [];
+      state.materials = Array.isArray(s.materials) ? s.materials : [];
       state.settings = Object.assign(state.settings, s.settings || {});
       state.settings.combo = Object.assign({ sep: "enter", wo: true, step: true, emp: true, mach: true }, state.settings.combo || {});
     } catch (e) {}
@@ -178,11 +179,11 @@
     return workerPromise;
   }
 
-  function prepare(file) {
+  function prepare(file, maxSide) {
     return new Promise(function (res, rej) {
       var img = new Image(), url = URL.createObjectURL(file);
       img.onload = function () {
-        var s = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight));
+        var s = Math.min(1, (maxSide || 2200) / Math.max(img.naturalWidth, img.naturalHeight));
         var c = document.createElement("canvas");
         c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
         var x = c.getContext("2d");
@@ -196,22 +197,40 @@
     });
   }
 
+  function isSticker(file, onProgress) {
+    return Promise.all([prepare(file, 2200), getWorker()]).then(function (r) {
+      progressCb = onProgress;
+      return r[1].setParameters({ tessedit_pageseg_mode: "4", tessedit_char_whitelist: "" }).then(function () {
+        return r[1].recognize(r[0]);
+      });
+    }).then(function (out) {
+      var t = out.data.text;
+      return /HEAT|MTRL|RAW\s*M/i.test(t) && !/ORDER\s*QTY|MAN\w*\s*QTY/i.test(t);
+    });
+  }
+
   // Up to three reads with different page layouts. Stops once two reads agree on everything.
-  function readTraveler(file, onStatus) {
+  function readTraveler(file, onStatus) { return readPhoto(file, onStatus, P.parseTraveler, ["wo", "orderQty", "manfQty"], "Reading the traveler", 2200, ""); }
+  // The sticker's narrow print reads better from a bigger image and with only the characters it uses.
+  function readSticker(file, onStatus) {
+    return readPhoto(file, onStatus, P.parseSticker, ["wo", "heat", "material"], "Reading the material sticker", 3000,
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/#-. ");
+  }
+  function readPhoto(file, onStatus, parse, fields, label, maxSide, whitelist) {
     var reads = [], modes = ["4", "6", "11"];
-    return Promise.all([prepare(file), getWorker()]).then(function (r) {
+    return Promise.all([prepare(file, maxSide), getWorker()]).then(function (r) {
       var canvas = r[0], worker = r[1];
       function pass(i) {
         var done = reads.length >= 2 && (function () {
-          var c = P.consensus(reads); return !c.check.wo && !c.check.orderQty && !c.check.manfQty;
+          var c = P.consensusOf(reads, fields); return fields.every(function (f) { return !c.check[f]; });
         })();
-        if (i >= modes.length || done) return P.consensus(reads);
-        onStatus("Reading the traveler… pass " + (i + 1), 0);
-        progressCb = function (p) { onStatus("Reading the traveler… pass " + (i + 1), p); };
-        return worker.setParameters({ tessedit_pageseg_mode: modes[i] }).then(function () {
+        if (i >= modes.length || done) return P.consensusOf(reads, fields);
+        onStatus(label + "… pass " + (i + 1), 0);
+        progressCb = function (p) { onStatus(label + "… pass " + (i + 1), p); };
+        return worker.setParameters({ tessedit_pageseg_mode: modes[i], tessedit_char_whitelist: whitelist }).then(function () {
           return worker.recognize(canvas);
         }).then(function (out) {
-          reads.push(P.parseTraveler(out.data.text));
+          reads.push(parse(out.data.text));
           return pass(i + 1);
         });
       }
@@ -239,6 +258,7 @@
     var scanRow = el("div", "row");
     var sb = el("button", "btn primary", "Scan traveler"); sb.type = "button"; sb.onclick = function () { cam.click(); };
     var gb = el("button", "btn", "Choose photo"); gb.type = "button"; gb.onclick = function () { gal.click(); };
+    sb.textContent = "Scan traveler or sticker";
     scanRow.appendChild(sb); scanRow.appendChild(gb);
 
     var fWo = field("Work order #", "fWo", m.job ? m.job.wo : "", "numeric");
@@ -246,20 +266,80 @@
     var fMq = field("Manfact qty", "fMq", m.job ? m.job.manfQty : "", "numeric");
     var fLoc = field("Material location", "fLoc", m.job ? m.job.loc : "");
     var fMat = field("Material type", "fMat", m.job ? m.job.material : "");
+    var matList = document.createElement("datalist"); matList.id = "matList";
+    (state.materials || []).forEach(function (v) { var o = document.createElement("option"); o.value = v; matList.appendChild(o); });
+    fMat.appendChild(matList); fMat.querySelector("input").setAttribute("list", "matList");
     var fHeat = field("Heat #", "fHeat", m.job ? m.job.heat : "");
     var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq); fr.appendChild(fLoc);
     fr.appendChild(fMat); fr.appendChild(fHeat);
     var fCyc = field("Cycle time (job board only)", "fCyc", m.job ? m.job.cycleTime : "");
     fCyc.querySelector("input").placeholder = "e.g. 4:30 or 2.5 min";
 
+    function busy(on) { bar.hidden = !on; sb.disabled = gb.disabled = on; }
+    function markField(f, id, val, chk) {
+      $(id).value = val || "";
+      f.classList.remove("check"); $(id + "-hint").textContent = "";
+      if (!val) { f.classList.add("check"); $(id + "-hint").textContent = "NOT FOUND"; }
+      else if (chk) { f.classList.add("check"); $(id + "-hint").textContent = "CHECK"; }
+    }
+    function handleSticker(file) {
+      thumbHost.textContent = "";
+      var img = el("img", "thumb"); img.alt = "Material sticker photo"; img.src = URL.createObjectURL(file); thumbHost.appendChild(img);
+      msg.className = "note"; msg.textContent = "Reading the material sticker…";
+      barFill.style.width = "0%"; busy(true);
+      readSticker(file, function (text, p) {
+        msg.textContent = text; barFill.style.width = Math.round(p * 100) + "%";
+      }).then(function (c) {
+        var v = c.values;
+        var known = (state.materials || []).slice();
+        state.machines.forEach(function (x) { if (x.job && x.job.material) known.push(x.job.material); });
+        var snapped = P.snap(v.material, known);
+        if (snapped !== v.material) { v.material = snapped; c.check.material = false; }
+        // Bar sizes are never written like 8/16, so an even/even size is a misread (often 9 read as 8).
+        var frac = (v.material || "").match(/(\d+)\/(\d+)/);
+        if (frac && +frac[1] % 2 === 0 && +frac[2] % 2 === 0) c.check.material = true;
+        markField(fMat, "fMat", v.material, c.check.material);
+        markField(fHeat, "fHeat", v.heat, c.check.heat);
+        var cur = $("fWo").value.trim().replace(/^w/i, "");
+        var missing = [];
+        if (!v.heat) missing.push("heat #");
+        if (!v.material) missing.push("material type");
+        if (v.wo && !cur) { $("fWo").value = v.wo; fWo.classList.remove("check"); $("fWo-hint").textContent = ""; }
+        if (v.wo && cur && v.wo !== cur) {
+          msg.className = "note err";
+          msg.textContent = "Wrong sticker? It reads W/O " + v.wo + " but this job is W/O " + cur + ". Check it before saving.";
+        } else if (missing.length) {
+          msg.className = "note err"; msg.textContent = "Could not read the " + missing.join(", ") + ". Type it in, or retake the photo close and flat.";
+        } else if (c.check.heat || c.check.material) {
+          msg.className = "note warn";
+          msg.textContent = "Check the " + [c.check.material ? "material type" : "", c.check.heat ? "heat #" : ""].filter(Boolean).join(" and ") + " against the sticker before saving.";
+        } else {
+          msg.className = "note"; msg.textContent = (v.wo ? "Sticker W/O " + v.wo + " matches. " : "") + "Check these against the sticker, then tap Save job.";
+        }
+      }).catch(function () {
+        msg.className = "note err";
+        msg.textContent = "The reader could not run. Type the heat # and material in.";
+      }).then(function () { busy(false); });
+    }
+
+    // One button for both: a quick first read decides if the photo is the material sticker
+    // (HEAT # / RAW MTRL lines) or the traveler header, then the matching reader runs.
     function handle(file) {
       if (!file) return;
+      thumbHost.textContent = "";
+      msg.className = "note"; msg.textContent = "Looking at the photo…";
+      barFill.style.width = "0%"; busy(true);
+      isSticker(file, function (p) { barFill.style.width = Math.round(p * 100) + "%"; }).then(function (yes) {
+        busy(false);
+        if (yes) handleSticker(file); else handleTraveler(file);
+      }, function () { busy(false); handleTraveler(file); });
+    }
+    function handleTraveler(file) {
       thumbHost.textContent = "";
       var url = URL.createObjectURL(file);
       var img = el("img", "thumb"); img.alt = "Traveler photo"; img.src = url; thumbHost.appendChild(img);
       msg.className = "note"; msg.textContent = "Reading the traveler…";
-      bar.hidden = false; barFill.style.width = "0%";
-      sb.disabled = gb.disabled = true;
+      barFill.style.width = "0%"; busy(true);
       readTraveler(file, function (text, p) {
         msg.textContent = text; barFill.style.width = Math.round(p * 100) + "%";
       }).then(function (c) {
@@ -280,7 +360,7 @@
         msg.className = "note err";
         msg.textContent = "The reader could not run. Type the numbers in. If it keeps failing, close the app and open it again with a connection once.";
       }).then(function () {
-        bar.hidden = true; sb.disabled = gb.disabled = false;
+        busy(false);
       });
     }
     cam.onchange = function () { handle(cam.files[0]); cam.value = ""; };
@@ -296,6 +376,9 @@
         finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "",
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
         cycleTime: $("fCyc").value.trim(), material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };
+      if (m.job.material) {
+        state.materials = [m.job.material].concat((state.materials || []).filter(function (v) { return v !== m.job.material; })).slice(0, 40);
+      }
       save(); pushJob(m); renderAll(); closeLayer();
     };
     act.appendChild(sv);
