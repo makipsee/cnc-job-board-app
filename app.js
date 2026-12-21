@@ -73,6 +73,7 @@
         t.appendChild(el("span", "wo", "W/O " + m.job.wo));
         t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
+        if (m.job.material || m.job.heat) t.appendChild(el("span", "q", [m.job.material, m.job.heat ? "Heat " + m.job.heat : ""].filter(Boolean).join(" · ")));
         if (m.job.cycleTime) t.appendChild(el("span", "q cyc", "Cycle " + m.job.cycleTime));
         if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "By " + m.job.finishedBy));
       } else {
@@ -244,7 +245,10 @@
     var fOq = field("Order qty", "fOq", m.job ? m.job.orderQty : "", "numeric");
     var fMq = field("Manfact qty", "fMq", m.job ? m.job.manfQty : "", "numeric");
     var fLoc = field("Material location", "fLoc", m.job ? m.job.loc : "");
+    var fMat = field("Material type", "fMat", m.job ? m.job.material : "");
+    var fHeat = field("Heat #", "fHeat", m.job ? m.job.heat : "");
     var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq); fr.appendChild(fLoc);
+    fr.appendChild(fMat); fr.appendChild(fHeat);
     var fCyc = field("Cycle time (job board only)", "fCyc", m.job ? m.job.cycleTime : "");
     fCyc.querySelector("input").placeholder = "e.g. 4:30 or 2.5 min";
 
@@ -291,7 +295,7 @@
       m.job = { wo: wo, orderQty: oq, manfQty: mq, loc: $("fLoc").value.trim(), at: (same && m.job.at) ? m.job.at : new Date().toISOString(),
         finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "",
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
-        cycleTime: $("fCyc").value.trim() };
+        cycleTime: $("fCyc").value.trim(), material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };
       save(); pushJob(m); renderAll(); closeLayer();
     };
     act.appendChild(sv);
