@@ -25,8 +25,12 @@ INSTALL ON EACH PHONE
 
 GOOD TO KNOW
   - Each machine has a Setup button and a Tool crib button. Setup shows the setup barcode with
-    Start setup under it. Start setup turns the machine blue on the board, on every phone with this app, until
-    Setup done is tapped, the job is ticked Finished, or the operator marks it Scanned in.
+    Start setup under it. The machine then goes through these steps, on every phone with this app:
+      Start setup      blue, In setup
+      Setup done       pink, Waiting for first piece
+      Approve to run   orange, Approved (button at the top of the machine screen)
+      Scanned in       green, Running (the operator taps this in the operator app)
+    A scan in before approval does not skip the approval.
   - Jobs are shared (see SHARED BOARD). Settings and barcode values stay on that phone.
   - Use Edit machines > Back up to save a file you can Restore on another phone.
   - The tool crib password is stored as plain text on that phone.
