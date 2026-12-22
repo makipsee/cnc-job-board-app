@@ -1,5 +1,5 @@
 /* Keeps the app working without a connection. Bump VERSION when you replace the files. */
-var VERSION = "cnc-job-board-v15";
+var VERSION = "cnc-job-board-v16";
 var SHELL = [
   "./", "index.html", "style.css", "app.js", "parser.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png",
