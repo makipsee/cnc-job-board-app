@@ -511,9 +511,6 @@
     };
     act.appendChild(sv);
     var bcHost = el("div"); bcHost.style.display = "grid"; bcHost.style.gap = "12px";
-    var cLab = el("label", "chk"), cBox = document.createElement("input");
-    cBox.type = "checkbox"; cBox.id = "cCheck"; cBox.checked = !!state.settings.combo.c;
-    cLab.appendChild(cBox); cLab.appendChild(document.createTextNode(" Add C after operation code"));
     // Setup and Tool crib each open their own codes; only one is open at a time.
     var mode = null, bcRow = el("div", "row bcbtns"), bcBtns = {};
     function buildBarcodes() {
@@ -525,16 +522,14 @@
       });
       if (mode === "setup") {
         var woNum = $("fWo").value.trim().replace(/^w/i, "");
-        bcHost.appendChild(makeCombo(m, $("fWo").value, cBox.checked));
+        bcHost.appendChild(makeCombo(m, $("fWo").value));
         bcHost.appendChild(setupBox(m));
-        bcHost.appendChild(cLab);
         bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
       } else if (mode === "crib") {
         bcHost.appendChild(makeBc("Tool crib ID", s.toolId));
         bcHost.appendChild(makeBc("Tool crib password", s.toolPw, true));
       }
     }
-    cBox.onchange = function () { state.settings.combo.c = cBox.checked; save(); buildBarcodes(); };
     [["setup", "Setup"], ["crib", "Tool crib"]].forEach(function (p) {
       var b = el("button", "btn", p[1]); b.type = "button"; b.setAttribute("aria-pressed", "false");
       b.onclick = function () { mode = mode === p[0] ? null : p[0]; buildBarcodes(); };
@@ -615,21 +610,21 @@
   }
 
   /* ---------- scan-all barcode ---------- */
-  function comboParts(m, woRaw, useC) {
+  function comboParts(m, woRaw) {
     var s = state.settings, c = s.combo, parts = [], missing = [];
     var woNum = String(woRaw || "").trim().replace(/^w/i, "");
     function add(on, label, v) { if (!on) return; if (v) parts.push(v); else missing.push(label); }
     add(c.wo, "work order", woNum ? "W" + woNum : "");
     add(c.step, "operation code", s.step);
-    if (useC) parts.push("C");
+    parts.push("C"); // the shop system always wants C after the operation code for a setup
     add(c.emp, "employee number", s.employee);
     add(c.mach, "machine number", m.name);
     return { parts: parts, missing: missing };
   }
-  function makeCombo(m, woRaw, useC) {
-    var c = state.settings.combo, r = comboParts(m, woRaw, useC);
+  function makeCombo(m, woRaw) {
+    var c = state.settings.combo, r = comboParts(m, woRaw);
     var d = el("div", "bc"); d.appendChild(el("span", "lbl", "Setup barcode"));
-    if (!r.parts.length || r.missing.length) {
+    if (r.parts.length < 2 || r.missing.length) {
       d.appendChild(el("p", "note", r.missing.length ? "Not ready. Missing: " + r.missing.join(", ") + "." : "Choose what goes in it on the Barcodes tab."));
       return d;
     }
