@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>CNC job board</title>
+<title>CNC setups</title>
 <meta name="theme-color" content="#0b6b57">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="CNC jobs">
+<meta name="apple-mobile-web-app-title" content="CNC setups">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>CNC job board</h1>
+  <h1>CNC setups</h1>
   <span class="count" id="count"></span>
   <span class="sync connecting" id="sync">Connecting…</span>
   <button class="btn small" id="editBtn" type="button">Edit machines</button>
@@ -25,10 +25,8 @@
   <section id="viewMachines"><div id="machines"></div></section>
   <section id="viewBarcodes" hidden>
     <div class="bcwrap">
-      <h2>Your barcodes</h2>
-      <p class="note">QR codes. Hold the screen steady and scan with your handheld scanner. Change a value below and the barcode updates.</p>
-      <div class="bc"><span class="lbl">Operation code</span><svg id="bcStep" role="img" aria-label="Operation code barcode"></svg></div>
-      <div class="bc"><span class="lbl">Employee number</span><svg id="bcEmp" role="img" aria-label="Employee number barcode"></svg></div>
+      <h2>Tool crib barcodes</h2>
+      <p class="note">QR codes. Hold the screen steady and scan with your handheld scanner. Change a value below and the barcode updates. The employee number and operation code go into the Setup barcode on each machine.</p>
       <div class="bc"><span class="lbl">Tool crib ID</span><svg id="bcTool" role="img" aria-label="Tool crib ID barcode"></svg></div>
       <div class="bc"><span class="lbl">Tool crib password</span><svg id="bcPw" role="img" aria-label="Tool crib password barcode"></svg></div>
       <div class="row">
@@ -40,7 +38,7 @@
         <div class="field"><label for="inPw">Tool crib password</label><input id="inPw" type="text" autocomplete="off" autocapitalize="off"></div>
       </div>
       <hr class="sep">
-      <h2>Scan-all barcode</h2>
+      <h2>Setup barcode</h2>
       <p class="note">One barcode per machine that types several values in a row. Your scanner presses Enter after the last one by itself.</p>
       <div class="row" id="comboFields">
         <label class="chk"><input type="checkbox" id="cbWo"> Work order</label>

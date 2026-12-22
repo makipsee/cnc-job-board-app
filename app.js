@@ -49,8 +49,8 @@
 
   function renderMachines() {
     var host = $("machines"); host.textContent = "";
-    var n = state.machines.length, running = state.machines.filter(function (m) { return m.job && !m.job.finished; }).length, finished = state.machines.filter(function (m) { return m.job && m.job.finished; }).length;
-    $("count").textContent = n ? running + " running · " + finished + " finished · " + (n - running - finished) + " idle" : "";
+    var n = state.machines.length, setups = state.machines.filter(function (m) { return inSetup(m.job); }).length, running = state.machines.filter(function (m) { return m.job && !m.job.finished; }).length - setups, finished = state.machines.filter(function (m) { return m.job && m.job.finished; }).length;
+    $("count").textContent = n ? (setups ? setups + " in setup · " : "") + running + " running · " + finished + " finished · " + (n - setups - running - finished) + " idle" : "";
     if (!n) {
       var box = el("div", "empty");
       box.appendChild(el("h2", null, "Add your machines"));
@@ -66,11 +66,12 @@
     state.machines.forEach(function (m) {
       var fin = !!(m.job && m.job.finished);
       var scanned = !!(m.job && m.job.scannedIn && !m.job.scannedOut);
-      var card = el("div", "card" + (m.job ? " hasjob" : "") + (fin ? " done" : "") + (scanned ? " scanned" : ""));
-      var t = el("button", "tile" + (m.job ? (fin ? " done" : " run") : "")); t.type = "button";
+      var setup = inSetup(m.job);
+      var card = el("div", "card" + (m.job ? " hasjob" : "") + (fin ? " done" : "") + (setup ? " setup" : "") + (scanned ? " scanned" : ""));
+      var t = el("button", "tile" + (m.job ? (fin ? " done" : setup ? " setup" : " run") : "")); t.type = "button";
       t.appendChild(el("span", "name", m.name));
       if (m.job) {
-        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : "Running") + (scanned ? " · Scanned in" : (m.job.scannedOut ? " · Scanned out" : ""))));
+        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : setup ? "In setup" : "Running") + (scanned ? " · Scanned in" : (m.job.scannedOut ? " · Scanned out" : ""))));
         t.appendChild(el("span", "wo", "W/O " + m.job.wo));
         t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
@@ -91,7 +92,7 @@
 
   /* ---------- shared board (Firebase) ---------- */
   var SB = window.SharedBoard, firstLive = true;
-  function whoAmI() { return state.settings.employee ? "Emp " + state.settings.employee : "Job board"; }
+  function whoAmI() { return state.settings.employee ? "Emp " + state.settings.employee : "CNC setups"; }
   function pushJob(m) { if (SB) SB.setJob(m.name, m.job).catch(function () {}); }
   function finishBox(m, id, cls) {
     var lab = el("label", cls || "chk"), box = document.createElement("input");
@@ -112,6 +113,28 @@
       if (SB) SB.setFinished(m.name, on, m.job.finishedBy).catch(function () { pushJob(m); });
     };
     return lab;
+  }
+  // A machine is in setup from Start setup until Setup done, Finished, or the operator scans the job in.
+  // A job that was already scanned in when setup started stays in setup until one of the other two.
+  function inSetup(job) {
+    return !!(job && job.setup && !job.finished && !(job.scannedIn && !job.setupWasIn));
+  }
+  // Start setup / Setup done button under the setup code. Shared with every phone; goes back to the board.
+  function setupBox(m) {
+    var on = inSetup(m.job), wrap = el("div", "setupact");
+    var btn = el("button", "btn setupbtn" + (on ? " on" : ""), on ? "Setup done \u2713" : "Start setup");
+    btn.type = "button"; btn.id = "setupBtn"; wrap.appendChild(btn);
+    if (!m.job) { btn.disabled = true; wrap.appendChild(el("p", "note", "Save the job first.")); return wrap; }
+    if (m.job.finished) { btn.disabled = true; wrap.appendChild(el("p", "note", "This job is finished. Untick Finished to set it up again.")); return wrap; }
+    if (on && m.job.setupAt) wrap.appendChild(el("p", "note", "Setup started " + new Date(m.job.setupAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })));
+    btn.onclick = function () {
+      if (!m.job) { closeLayer(); return; } // cleared on another phone while this was open
+      var f = on ? { setup: false } : { setup: true, setupAt: new Date().toISOString(), setupWasIn: !!m.job.scannedIn };
+      Object.keys(f).forEach(function (k) { m.job[k] = f[k]; });
+      save(); closeLayer(); renderAll();
+      if (SB) SB.setFields(m.name, f).catch(function () { pushJob(m); });
+    };
+    return wrap;
   }
   function onRemote(map, fromCache) {
     if (firstLive && !fromCache) {
@@ -339,7 +362,7 @@
     var fHeat = field("Heat #", "fHeat", m.job ? m.job.heat : "");
     var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq); fr.appendChild(fLoc);
     fr.appendChild(fMat); fr.appendChild(fHeat);
-    var fCyc = field("Cycle time (job board only)", "fCyc", m.job ? m.job.cycleTime : "");
+    var fCyc = field("Cycle time (this app only)", "fCyc", m.job ? m.job.cycleTime : "");
     fCyc.querySelector("input").placeholder = "e.g. 4:30 or 2.5 min";
 
     function busy(on) { bar.hidden = !on; sb.disabled = gb.disabled = on; }
@@ -447,6 +470,7 @@
       m.job = { wo: wo, orderQty: oq, manfQty: mq, loc: $("fLoc").value.trim(), at: (same && m.job.at) ? m.job.at : new Date().toISOString(),
         finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "",
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
+        setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
         cycleTime: $("fCyc").value.trim(), material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };
       if (m.job.material) {
         state.materials = [m.job.material].concat((state.materials || []).filter(function (v) { return v !== m.job.material; })).slice(0, 40);
@@ -455,38 +479,41 @@
     };
     act.appendChild(sv);
     var bcHost = el("div"); bcHost.style.display = "grid"; bcHost.style.gap = "12px";
-    var bb = el("button", "btn", "Show barcodes"); bb.type = "button";
     var cLab = el("label", "chk"), cBox = document.createElement("input");
     cBox.type = "checkbox"; cBox.id = "cCheck"; cBox.checked = !!state.settings.combo.c;
     cLab.appendChild(cBox); cLab.appendChild(document.createTextNode(" Add C after operation code"));
+    // Setup and Tool crib each open their own codes; only one is open at a time.
+    var mode = null, bcRow = el("div", "row bcbtns"), bcBtns = {};
     function buildBarcodes() {
-      var s = state.settings, useC = cBox.checked;
-      var woNum = $("fWo").value.trim().replace(/^w/i, "");
+      var s = state.settings;
       bcHost.textContent = "";
-      bcHost.appendChild(makeCombo(m, $("fWo").value, useC));
-      bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
-      bcHost.appendChild(makeBc("Operation code", s.step));
-      if (useC) bcHost.appendChild(makeBc("C", "C"));
-      bcHost.appendChild(makeBc("Employee number", s.employee));
-      bcHost.appendChild(makeBc("Machine number", m.name));
-      bcHost.appendChild(makeBc("Tool crib ID", s.toolId));
-      bcHost.appendChild(makeBc("Tool crib password", s.toolPw, true));
+      Object.keys(bcBtns).forEach(function (k) {
+        bcBtns[k].className = "btn" + (k === mode ? " primary" : "");
+        bcBtns[k].setAttribute("aria-pressed", k === mode);
+      });
+      if (mode === "setup") {
+        var woNum = $("fWo").value.trim().replace(/^w/i, "");
+        bcHost.appendChild(makeCombo(m, $("fWo").value, cBox.checked));
+        bcHost.appendChild(setupBox(m));
+        bcHost.appendChild(cLab);
+        bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
+      } else if (mode === "crib") {
+        bcHost.appendChild(makeBc("Tool crib ID", s.toolId));
+        bcHost.appendChild(makeBc("Tool crib password", s.toolPw, true));
+      }
     }
-    cBox.onchange = function () {
-      state.settings.combo.c = cBox.checked; save();
-      if (bcHost.firstChild) buildBarcodes();
-    };
-    bb.onclick = function () {
-      if (bcHost.firstChild) { bcHost.textContent = ""; bb.textContent = "Show barcodes"; return; }
-      buildBarcodes(); bb.textContent = "Hide barcodes";
-    };
-    act.appendChild(bb);
+    cBox.onchange = function () { state.settings.combo.c = cBox.checked; save(); buildBarcodes(); };
+    [["setup", "Setup"], ["crib", "Tool crib"]].forEach(function (p) {
+      var b = el("button", "btn", p[1]); b.type = "button"; b.setAttribute("aria-pressed", "false");
+      b.onclick = function () { mode = mode === p[0] ? null : p[0]; buildBarcodes(); };
+      bcBtns[p[0]] = b; bcRow.appendChild(b);
+    });
     if (m.job) {
       var clr = el("button", "btn danger", "Clear job"); clr.type = "button";
       clr.onclick = function () { m.job = null; save(); pushJob(m); renderAll(); closeLayer(); };
       act.appendChild(clr);
     }
-    [scanRow, thumbHost, bar, msg, fr, fCyc, act, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
+    [scanRow, thumbHost, bar, msg, fr, fCyc, act, bcRow, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
     if (m.job && m.job.at) {
       var d = new Date(m.job.at);
       sheet.appendChild(el("p", "note", "Started " + d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })));
@@ -534,7 +561,7 @@
     var ex = el("button", "btn", "Back up"); ex.type = "button";
     ex.onclick = function () {
       var blob = new Blob([JSON.stringify(state)], { type: "application/json" });
-      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "cnc-job-board-backup.json";
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "cnc-setups-backup.json";
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
     };
@@ -569,7 +596,7 @@
   }
   function makeCombo(m, woRaw, useC) {
     var c = state.settings.combo, r = comboParts(m, woRaw, useC);
-    var d = el("div", "bc"); d.appendChild(el("span", "lbl", "Scan all (one barcode)"));
+    var d = el("div", "bc"); d.appendChild(el("span", "lbl", "Setup barcode"));
     if (!r.parts.length || r.missing.length) {
       d.appendChild(el("p", "note", r.missing.length ? "Not ready. Missing: " + r.missing.join(", ") + "." : "Choose what goes in it on the Barcodes tab."));
       return d;
@@ -618,7 +645,7 @@
   function renderBarcodes() {
     var s = state.settings;
     syncCombo();
-    drawBarcode("bcStep", s.step); drawBarcode("bcEmp", s.employee); drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
+    drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
     $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
       : (!s.employee && !s.step && !s.toolId && !s.toolPw ? "Type your employee number and operation code below to make your barcodes." : "");
     [["inEmp", "employee"], ["inStep", "step"], ["inTool", "toolId"], ["inPw", "toolPw"]].forEach(function (p) {
@@ -628,7 +655,7 @@
   function onSettingsInput() {
     var s = state.settings;
     s.employee = $("inEmp").value.trim(); s.step = $("inStep").value.trim(); s.toolId = $("inTool").value.trim(); s.toolPw = $("inPw").value.trim();
-    drawBarcode("bcStep", s.step); drawBarcode("bcEmp", s.employee); drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
+    drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
     save(); $("bcMsg").textContent = saveFailed ? "This browser would not save your changes." : "";
   }
 

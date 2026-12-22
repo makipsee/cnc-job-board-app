@@ -1,5 +1,7 @@
-CNC job board - standalone app
-==============================
+CNC setups - standalone app
+===========================
+
+(Was called CNC job board. The web address is unchanged.)
 
 What is in this folder: a complete web app. Nothing else to install, no accounts, no keys.
 The traveler photo is read on the phone itself and never leaves it.
@@ -22,6 +24,9 @@ INSTALL ON EACH PHONE
   After that it works without a connection.
 
 GOOD TO KNOW
+  - Each machine has a Setup button and a Tool crib button. Setup shows the setup barcode with
+    Start setup under it. Start setup turns the machine blue on the board, on every phone with this app, until
+    Setup done is tapped, the job is ticked Finished, or the operator marks it Scanned in.
   - Jobs are shared (see SHARED BOARD). Settings and barcode values stay on that phone.
   - Use Edit machines > Back up to save a file you can Restore on another phone.
   - The tool crib password is stored as plain text on that phone.

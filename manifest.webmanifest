@@ -1,6 +1,6 @@
 {
-  "name": "CNC job board",
-  "short_name": "CNC jobs",
+  "name": "CNC setups",
+  "short_name": "CNC setups",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
