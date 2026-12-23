@@ -49,8 +49,8 @@
 
   function renderMachines() {
     var host = $("machines"); host.textContent = "";
-    var n = state.machines.length, inStage = function (s) { return state.machines.filter(function (m) { return stageOf(m.job) === s; }).length; }, setups = inStage("setup"), waits = inStage("wait"), approved = inStage("approved"), running = state.machines.filter(function (m) { return m.job && !m.job.finished; }).length - setups - waits - approved, finished = state.machines.filter(function (m) { return m.job && m.job.finished; }).length;
-    $("count").textContent = n ? (setups ? setups + " in setup · " : "") + (waits ? waits + " waiting · " : "") + (approved ? approved + " approved · " : "") + running + " running · " + finished + " finished · " + (n - setups - waits - approved - running - finished) + " idle" : "";
+    var n = state.machines.length, inStage = function (s) { return state.machines.filter(function (m) { return stageOf(m.job) === s; }).length; }, ready = inStage("ready"), setups = inStage("setup"), waits = inStage("wait"), approved = inStage("approved"), running = state.machines.filter(function (m) { return m.job && !m.job.finished; }).length - ready - setups - waits - approved, finished = state.machines.filter(function (m) { return m.job && m.job.finished; }).length;
+    $("count").textContent = n ? (ready ? ready + " ready for setup · " : "") + (setups ? setups + " in setup · " : "") + (waits ? waits + " waiting · " : "") + (approved ? approved + " approved · " : "") + running + " running · " + finished + " finished · " + (n - ready - setups - waits - approved - running - finished) + " idle" : "";
     if (!n) {
       var box = el("div", "empty");
       box.appendChild(el("h2", null, "Add your machines"));
@@ -123,14 +123,15 @@
     return lab;
   }
   /* Steps of a setup, kept in job.stage and shared with every phone:
+       "ready"    from saving a new work order, in either app
        "setup"    from Start setup
        "wait"     from Setup done: waiting for the first piece to be approved
        "approved" from Approve to run
-       ""         running, once the operator scans the job in
+       ""         running, once the operator scans the job in (also jobs saved before "ready" existed)
      A scan in before approval does not skip it. If the operator has already scanned in since the setup
      started, approving goes straight to running. job.setupWasIn is true while the only scan in is one from
      before the setup; the operator app sets it to false on every scan in. */
-  var STAGE_TEXT = { setup: "In setup", wait: "Waiting for first piece", approved: "Approved" };
+  var STAGE_TEXT = { ready: "Ready for setup", setup: "In setup", wait: "Waiting for first piece", approved: "Approved" };
   function scannedSince(job) { return !!(job.scannedIn && !job.setupWasIn); }
   function stageOf(job) {
     if (!job || job.finished) return "";
@@ -153,7 +154,7 @@
   // Start setup / Setup done button under the setup code. Goes back to the board.
   function setupBox(m) {
     var st = stageOf(m.job), on = st === "setup", wrap = el("div", "setupact");
-    var btn = el("button", "btn setupbtn" + (on ? " on" : ""), on ? "Setup done \u2713" : st ? "Start setup again" : "Start setup");
+    var btn = el("button", "btn setupbtn" + (on ? " on" : ""), on ? "Setup done \u2713" : st && st !== "ready" ? "Start setup again" : "Start setup");
     btn.type = "button"; btn.id = "setupBtn"; wrap.appendChild(btn);
     if (!m.job) { btn.disabled = true; wrap.appendChild(el("p", "note", "Save the job first.")); return wrap; }
     if (m.job.finished) { btn.disabled = true; wrap.appendChild(el("p", "note", "This job is finished. Untick Finished to set it up again.")); return wrap; }
@@ -513,7 +514,7 @@
       m.job = { wo: wo, orderQty: oq, manfQty: mq, loc: $("fLoc").value.trim(), at: (same && m.job.at) ? m.job.at : new Date().toISOString(),
         finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "",
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
-        stage: same ? stageOf(Object.assign({}, m.job, { finished: false })) : "", approvedAt: same ? (m.job.approvedAt || "") : "", approvedBy: same ? (m.job.approvedBy || "") : "",
+        stage: same ? stageOf(Object.assign({}, m.job, { finished: false })) : "ready", approvedAt: same ? (m.job.approvedAt || "") : "", approvedBy: same ? (m.job.approvedBy || "") : "",
         setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
         cycleTime: $("fCyc").value.trim(), material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };
       if (m.job.material) {
