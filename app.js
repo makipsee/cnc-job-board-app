@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var LS = "cnc-job-board-v1";
-  var state = { machines: [], settings: { employee: "", step: "", toolId: "", toolPw: "", combo: { sep: "enter", wo: true, step: true, emp: true, mach: true } } };
+  var state = { machines: [], settings: { employee: "", step: "", toolId: "", toolPw: "" } };
   var P = window.TravelerParser;
   var SHOP_MACHINES = ["5-14","5-15","5-16","5-17","5-18","5-19","5-20","5-21","5-24","5-25","5-29","5-30",
     "5-31","5-32","5-33","5-34","5-35","5-36","5-37","5-38","5-39","5-40","5-41"];
@@ -22,7 +22,6 @@
       state.materials = Array.isArray(s.materials) ? s.materials : [];
       state.names = s.names || {};
       state.settings = Object.assign(state.settings, s.settings || {});
-      state.settings.combo = Object.assign({ sep: "enter", wo: true, step: true, emp: true, mach: true }, state.settings.combo || {});
     } catch (e) {}
     state.machines.sort(natural);
   }
@@ -617,40 +616,40 @@
         var s = JSON.parse(t);
         if (!s || !Array.isArray(s.machines)) throw new Error("bad");
         state.machines = s.machines.filter(function (m) { return m && m.id && m.name; });
-        state.settings = Object.assign({ employee: "", step: "", toolId: "", toolPw: "", combo: { sep: "enter", wo: true, step: true, emp: true, mach: true } }, s.settings || {});
+        state.settings = Object.assign({ employee: "", step: "", toolId: "", toolPw: "" }, s.settings || {});
         state.machines.sort(natural); save(); renderAll(); openEditor();
       }).catch(function () { rmsg.className = "note err"; rmsg.textContent = "That file is not a backup from this app."; });
     };
     br.appendChild(ex); br.appendChild(im); sheet.appendChild(br); sheet.appendChild(rmsg); sheet.appendChild(fi);
   }
 
-  /* ---------- scan-all barcode ---------- */
+  /* ---------- setup barcodes ---------- */
+  // Every phone uses the same values in the same order, with Enter between them.
   // finish: the code for finishing a setup, which is the start code with the manfact qty on the end.
   function comboParts(m, woRaw, finish, qty) {
-    var s = state.settings, c = s.combo, parts = [], missing = [];
+    var s = state.settings, parts = [], missing = [];
     var woNum = String(woRaw || "").trim().replace(/^w/i, "");
-    function add(on, label, v) { if (!on) return; if (v) parts.push(v); else missing.push(label); }
-    add(c.wo, "work order", woNum ? "W" + woNum : "");
-    add(c.step, "operation code", s.step);
+    function add(label, v) { if (v) parts.push(v); else missing.push(label); }
+    add("work order", woNum ? "W" + woNum : "");
+    add("operation code", s.step);
     parts.push("C"); // the shop system always wants C after the operation code for a setup
-    add(c.emp, "employee number", s.employee);
-    add(c.mach, "machine number", m.name);
-    add(finish, "manfact qty", String(qty || "").trim());
+    add("employee number", s.employee);
+    add("machine number", m.name);
+    if (finish) add("manfact qty", String(qty || "").trim());
     return { parts: parts, missing: missing };
   }
   function makeCombo(m, woRaw, finish, qty) {
-    var c = state.settings.combo, r = comboParts(m, woRaw, finish, qty);
+    var r = comboParts(m, woRaw, finish, qty);
     var d = el("div", "bc"); d.appendChild(el("span", "lbl", finish ? "Finish setup barcode" : "Start setup barcode"));
-    if (r.parts.length < 2 || r.missing.length) {
-      d.appendChild(el("p", "note", r.missing.length ? "Not ready. Missing: " + r.missing.join(", ") + "." : "Choose what goes in it on the Barcodes tab."));
+    if (r.missing.length) {
+      d.appendChild(el("p", "note", "Not ready. Missing: " + r.missing.join(", ") + "."));
       return d;
     }
-    var sepChar = c.sep === "tab" ? "\t" : "\r";
-    var value = r.parts.join(sepChar);
+    var value = r.parts.join("\r");
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.appendChild(svg);
     try { JsBarcode(svg, value, { format: "CODE128", width: 2, height: 120, displayValue: false, margin: 10, background: "#ffffff", lineColor: "#000000" }); }
     catch (e) { d.removeChild(svg); d.appendChild(el("p", "note", "This combination cannot be made into a barcode.")); return d; }
-    d.appendChild(el("span", "cap", r.parts.join(c.sep === "tab" ? "  \u21E5  " : "  \u21B5  ")));
+    d.appendChild(el("span", "cap", r.parts.join("  \u21B5  ")));
     d.appendChild(el("span", "tapnote", "Tap to enlarge"));
     d.style.cursor = "pointer";
     d.onclick = function () { enlarge(value); };
@@ -688,7 +687,7 @@
   }
   function renderBarcodes() {
     var s = state.settings;
-    syncCombo(); renderPeople();
+    renderPeople();
     drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
     $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
       : (!s.employee && !s.step && !s.toolId && !s.toolPw ? "Type your employee number and operation code below to make your barcodes." : "");
@@ -744,14 +743,6 @@
   ["inEmp", "inStep", "inTool", "inPw"].forEach(function (id) { $(id).oninput = onSettingsInput; });
   $("addPerson").onclick = addPerson;
   ["inPNum", "inPName"].forEach(function (id) { $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") addPerson(); }); });
-  var CB = { cbWo: "wo", cbStep: "step", cbEmp: "emp", cbMach: "mach" };
-  function syncCombo() {
-    var c = state.settings.combo;
-    Object.keys(CB).forEach(function (id) { $(id).checked = !!c[CB[id]]; });
-    $("sepEnter").checked = c.sep !== "tab"; $("sepTab").checked = c.sep === "tab";
-  }
-  Object.keys(CB).forEach(function (id) { $(id).onchange = function () { state.settings.combo[CB[id]] = $(id).checked; save(); }; });
-  $("sepEnter").onchange = $("sepTab").onchange = function () { state.settings.combo.sep = $("sepTab").checked ? "tab" : "enter"; save(); };
 
   load();
   renderAll();
