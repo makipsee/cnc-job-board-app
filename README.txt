@@ -46,6 +46,7 @@ SHARED BOARD (new)
   Saving a new work order on that machine starts it fresh (not finished). Clear job removes it
   for everyone.
   The badge at the top says SHARED · LIVE when connected, OFFLINE · WILL SYNC without signal.
+  Employee names are shared too (CNC setups, Barcodes tab). Do not put names in these files, the site is public.
   Settings (employee number, operation code, tool crib, which machines you see) stay per phone.
   Jobs are matched by machine name, so keep the names the same in both apps.
 

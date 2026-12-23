@@ -71,6 +71,15 @@
         });
       });
     },
+    /* One employee's name in the shared list. An empty name removes it. */
+    setPerson: function (listName, num, name) {
+      return init().then(function () {
+        var names = {}; names[num] = name || firebase.firestore.FieldValue.delete();
+        return db.collection(COL).doc(key(listName)).set({
+          name: listName, job: { names: names }, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+      });
+    },
     setFields: function (name, fields) {
       return init().then(function () {
         var u = { updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
