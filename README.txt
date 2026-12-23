@@ -26,6 +26,7 @@ INSTALL ON EACH PHONE
 GOOD TO KNOW
   - Each machine has a Setup button and a Tool crib button. Setup shows the setup barcode with
     Start setup under it. The machine then goes through these steps, on every phone with this app:
+      New work order   gray, Ready for setup
       Start setup      blue, In setup
       Setup done       pink, Waiting for first piece
       Approve to run   orange, Approved (button at the top of the machine screen)
