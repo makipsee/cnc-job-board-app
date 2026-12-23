@@ -26,7 +26,7 @@
   <section id="viewBarcodes" hidden>
     <div class="bcwrap">
       <h2>Tool crib barcodes</h2>
-      <p class="note">QR codes. Hold the screen steady and scan with your handheld scanner. Change a value below and the barcode updates. The employee number and operation code go into the Setup barcode on each machine.</p>
+      <p class="note">QR codes. Hold the screen steady and scan with your handheld scanner. Change a value below and the barcode updates. The employee number and operation code go into the start and finish setup barcodes on each machine.</p>
       <div class="bc"><span class="lbl">Tool crib ID</span><svg id="bcTool" role="img" aria-label="Tool crib ID barcode"></svg></div>
       <div class="bc"><span class="lbl">Tool crib password</span><svg id="bcPw" role="img" aria-label="Tool crib password barcode"></svg></div>
       <div class="row">
@@ -36,19 +36,6 @@
       <div class="row">
         <div class="field"><label for="inTool">Tool crib ID</label><input id="inTool" type="text" autocapitalize="characters" autocomplete="off"></div>
         <div class="field"><label for="inPw">Tool crib password</label><input id="inPw" type="text" autocomplete="off" autocapitalize="off"></div>
-      </div>
-      <hr class="sep">
-      <h2>Setup barcode</h2>
-      <p class="note">One barcode per machine that types several values in a row. Your scanner presses Enter after the last one by itself.</p>
-      <div class="row" id="comboFields">
-        <label class="chk"><input type="checkbox" id="cbWo"> Work order</label>
-        <label class="chk"><input type="checkbox" id="cbStep"> Operation code</label>
-        <label class="chk"><input type="checkbox" id="cbEmp"> Employee number</label>
-        <label class="chk"><input type="checkbox" id="cbMach"> Machine number</label>
-      </div>
-      <div class="row">
-        <label class="chk"><input type="radio" name="sep" id="sepEnter" value="enter"> Enter between values</label>
-        <label class="chk"><input type="radio" name="sep" id="sepTab" value="tab"> Tab between values</label>
       </div>
       <p class="note" id="bcMsg"></p>
       <hr class="sep">
