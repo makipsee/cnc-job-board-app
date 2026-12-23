@@ -129,3 +129,6 @@ header{margin-left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-rig
 .card.approved .fin{border-color:var(--appr)}
 .approvebtn{min-height:72px;border:3px solid #b04a00;background:#b04a00;color:#fff;font:700 26px/1 var(--display);letter-spacing:.04em}
 .stagenote{margin:0;padding:12px 14px;border:2px solid var(--appr);border-radius:6px;background:var(--appr-bg);font-weight:600}
+
+.person{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.person span{flex:1;min-width:0;overflow-wrap:anywhere}

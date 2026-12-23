@@ -51,6 +51,16 @@
         <label class="chk"><input type="radio" name="sep" id="sepTab" value="tab"> Tab between values</label>
       </div>
       <p class="note" id="bcMsg"></p>
+      <hr class="sep">
+      <h2>Employee names</h2>
+      <p class="note">Both apps show the name instead of the employee number. The list is shared with every phone. Barcodes still use the number.</p>
+      <div id="people"></div>
+      <div class="row">
+        <div class="field"><label for="inPNum">Number</label><input id="inPNum" type="text" autocapitalize="characters" autocomplete="off"></div>
+        <div class="field"><label for="inPName">Name</label><input id="inPName" type="text" autocapitalize="words" autocomplete="off"></div>
+      </div>
+      <button class="btn primary" id="addPerson" type="button">Add name</button>
+      <p class="note err" id="peopleMsg" role="status"></p>
     </div>
   </section>
 </main>

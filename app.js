@@ -20,6 +20,7 @@
       var s = JSON.parse(r);
       state.machines = Array.isArray(s.machines) ? s.machines : [];
       state.materials = Array.isArray(s.materials) ? s.materials : [];
+      state.names = s.names || {};
       state.settings = Object.assign(state.settings, s.settings || {});
       state.settings.combo = Object.assign({ sep: "enter", wo: true, step: true, emp: true, mach: true }, state.settings.combo || {});
     } catch (e) {}
@@ -77,7 +78,7 @@
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
         if (m.job.material || m.job.heat) t.appendChild(el("span", "q", [m.job.material, m.job.heat ? "Heat " + m.job.heat : ""].filter(Boolean).join(" · ")));
         if (m.job.cycleTime) t.appendChild(el("span", "q cyc", "Cycle " + m.job.cycleTime));
-        if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "By " + m.job.finishedBy));
+        if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "By " + byName(m.job.finishedBy)));
       } else {
         t.appendChild(el("span", "st", "Idle"));
         t.appendChild(el("span", "q", "Tap to add a job"));
@@ -92,6 +93,14 @@
 
   /* ---------- shared board (Firebase) ---------- */
   var SB = window.SharedBoard, firstLive = true;
+  // Jobs store "Emp W116". The name for that number comes from the shared employee list, which is
+  // kept in Firebase and never in these files, because this site and its code are public.
+  var PEOPLE = "_employees"; // its entry sits next to the machines on the shared board
+  function empKey(num) { return String(num || "").trim().toUpperCase(); }
+  function byName(by) {
+    var hit = /^Emp (.+)$/.exec(by || "");
+    return (hit && (state.names || {})[empKey(hit[1])]) || by;
+  }
   function whoAmI() { return state.settings.employee ? "Emp " + state.settings.employee : "CNC setups"; }
   function pushJob(m) { if (SB) SB.setJob(m.name, m.job).catch(function () {}); }
   function finishBox(m, id, cls) {
@@ -101,7 +110,7 @@
     var txt = "Finished";
     if (m.job.finished && cls !== "fin") {
       var bits = [];
-      if (m.job.finishedBy) bits.push(m.job.finishedBy);
+      if (m.job.finishedBy) bits.push(byName(m.job.finishedBy));
       if (m.job.finishedAt) bits.push(new Date(m.job.finishedAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }));
       if (bits.length) txt += " (" + bits.join(", ") + ")";
     }
@@ -157,7 +166,7 @@
   function approveBox(m) {
     var st = stageOf(m.job);
     if (st === "approved") {
-      return el("p", "stagenote", "Approved" + (m.job.approvedBy ? " by " + m.job.approvedBy : "") + (m.job.approvedAt ? ", " + when(m.job.approvedAt) : "") + ". Changes to Running when the operator scans in.");
+      return el("p", "stagenote", "Approved" + (m.job.approvedBy ? " by " + byName(m.job.approvedBy) : "") + (m.job.approvedAt ? ", " + when(m.job.approvedAt) : "") + ". Changes to Running when the operator scans in.");
     }
     if (st !== "wait") return null;
     var wrap = el("div", "setupact");
@@ -173,6 +182,10 @@
       state.machines.forEach(function (m) { if (m.job && !(m.name in map)) pushJob(m); });
     }
     var changed = false;
+    if (map[PEOPLE]) {
+      var names = map[PEOPLE].names || {};
+      if (JSON.stringify(names) !== JSON.stringify(state.names || {})) { state.names = names; changed = true; }
+    }
     state.machines.forEach(function (m) {
       if (!(m.name in map)) return;
       if (JSON.stringify(m.job || null) !== JSON.stringify(map[m.name] || null)) { m.job = map[m.name]; changed = true; }
@@ -675,13 +688,39 @@
   }
   function renderBarcodes() {
     var s = state.settings;
-    syncCombo();
+    syncCombo(); renderPeople();
     drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
     $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
       : (!s.employee && !s.step && !s.toolId && !s.toolPw ? "Type your employee number and operation code below to make your barcodes." : "");
     [["inEmp", "employee"], ["inStep", "step"], ["inTool", "toolId"], ["inPw", "toolPw"]].forEach(function (p) {
       if ($(p[0]) !== document.activeElement) $(p[0]).value = s[p[1]] || "";
     });
+  }
+  /* ---------- employee names ---------- */
+  function renderPeople() {
+    var host = $("people"), names = state.names || {}; host.textContent = "";
+    var nums = Object.keys(names).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+    if (!nums.length) host.appendChild(el("p", "note", "No names yet."));
+    nums.forEach(function (num) {
+      var row = el("div", "person"), rm = el("button", "btn small", "Remove"); rm.type = "button";
+      rm.setAttribute("aria-label", "Remove " + names[num]);
+      row.appendChild(el("b", null, num)); row.appendChild(el("span", null, names[num])); row.appendChild(rm);
+      rm.onclick = function () { setPerson(num, ""); };
+      host.appendChild(row);
+    });
+  }
+  function setPerson(num, name) {
+    state.names = Object.assign({}, state.names);
+    if (name) state.names[num] = name; else delete state.names[num];
+    save(); renderAll();
+    if (SB) SB.setPerson(PEOPLE, num, name).catch(function () { $("peopleMsg").textContent = "Not shared with the other phones. Check the connection and try again."; });
+  }
+  function addPerson() {
+    var num = empKey($("inPNum").value), name = $("inPName").value.trim();
+    $("peopleMsg").textContent = num && name ? "" : "Type both the employee number and the name.";
+    if (!num || !name) return;
+    $("inPNum").value = ""; $("inPName").value = "";
+    setPerson(num, name); $("inPNum").focus();
   }
   function onSettingsInput() {
     var s = state.settings;
@@ -703,6 +742,8 @@
   $("tabM").onclick = function () { tab("m"); }; $("tabB").onclick = function () { tab("b"); };
   $("editBtn").onclick = openEditor;
   ["inEmp", "inStep", "inTool", "inPw"].forEach(function (id) { $(id).oninput = onSettingsInput; });
+  $("addPerson").onclick = addPerson;
+  ["inPNum", "inPName"].forEach(function (id) { $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") addPerson(); }); });
   var CB = { cbWo: "wo", cbStep: "step", cbEmp: "emp", cbMach: "mach" };
   function syncCombo() {
     var c = state.settings.combo;
