@@ -31,6 +31,8 @@ GOOD TO KNOW
       Approve to run   orange, Approved (button at the top of the machine screen)
       Scanned in       green, Running (the operator taps this in the operator app)
     A scan in before approval does not skip the approval.
+    While a machine is In setup, the setup barcode is the finish code: the same values with the
+    Manfact qty on the end.
   - Jobs are shared (see SHARED BOARD). Settings and barcode values stay on that phone.
   - Use Edit machines > Back up to save a file you can Restore on another phone.
   - The tool crib password is stored as plain text on that phone.
