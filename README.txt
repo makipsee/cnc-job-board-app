@@ -35,6 +35,8 @@ GOOD TO KNOW
     While a machine is In setup, the setup barcode is the finish code: the same values with the
     Manfact qty on the end.
   - Jobs are shared (see SHARED BOARD). Settings and barcode values stay on that phone.
+  - The phone's back button closes the open machine screen or enlarged code. On the board it leaves
+    the app as usual. Closing this way does not save what was typed, same as Close.
   - Use Edit machines > Back up to save a file you can Restore on another phone.
   - The tool crib password is stored as plain text on that phone.
   - Reading is most accurate with the sheet flat, well lit and the header filling the photo.
