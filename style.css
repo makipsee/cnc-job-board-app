@@ -102,6 +102,7 @@ textarea{font:500 16px var(--mono);min-height:110px}
 /* scanned in highlight */
 .card.scanned{border-radius:8px;box-shadow:0 0 0 4px var(--hl)}
 .card.scanned .tile .st{color:var(--fg)}
+.tile .q.who{color:var(--fg);font-weight:600}
 .scanchk{flex:none;border-color:var(--hl)}
 .tile .q.cyc{color:var(--fg);font-weight:600}
 

@@ -71,13 +71,14 @@
       var t = el("button", "tile" + (m.job ? (fin ? " done" : stage ? " " + stage : " run") : "")); t.type = "button";
       t.appendChild(el("span", "name", m.name));
       if (m.job) {
-        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : STAGE_TEXT[stage] || "Running") + (scanned ? " · Scanned in" : (m.job.scannedOut ? " · Scanned out" : ""))));
+        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : STAGE_TEXT[stage] || "Running") + (scanned ? (m.job.scannedInBy ? "" : " · Scanned in") : (m.job.scannedOut ? " · Scanned out" : ""))));
+        if (scanned && m.job.scannedInBy) t.appendChild(el("span", "q who", "Scanned in by " + byName(m.job.scannedInBy)));
         t.appendChild(el("span", "wo", "W/O " + m.job.wo));
         t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
         if (m.job.material || m.job.heat) t.appendChild(el("span", "q", [m.job.material, m.job.heat ? "Heat " + m.job.heat : ""].filter(Boolean).join(" · ")));
         if (m.job.cycleTime) t.appendChild(el("span", "q cyc", "Cycle " + m.job.cycleTime));
-        if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "By " + byName(m.job.finishedBy)));
+        if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "Finished by " + byName(m.job.finishedBy)));
       } else {
         t.appendChild(el("span", "st", "Idle"));
         t.appendChild(el("span", "q", "Tap to add a job"));
@@ -514,6 +515,7 @@
       m.job = { wo: wo, orderQty: oq, manfQty: mq, loc: $("fLoc").value.trim(), at: (same && m.job.at) ? m.job.at : new Date().toISOString(),
         finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "",
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
+        scannedInBy: same ? (m.job.scannedInBy || "") : "",
         stage: same ? stageOf(Object.assign({}, m.job, { finished: false })) : "ready", approvedAt: same ? (m.job.approvedAt || "") : "", approvedBy: same ? (m.job.approvedBy || "") : "",
         setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
         cycleTime: $("fCyc").value.trim(), material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };
