@@ -80,6 +80,15 @@
         }, { merge: true });
       });
     },
+    /* Whether an employee's running machines are counted at the top of the board. 0 turns it off. */
+    setCounted: function (listName, num, at) {
+      return init().then(function () {
+        var counted = {}; counted[num] = at || firebase.firestore.FieldValue.delete();
+        return db.collection(COL).doc(key(listName)).set({
+          name: listName, job: { counted: counted }, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+      });
+    },
     setFields: function (name, fields) {
       return init().then(function () {
         var u = { updatedAt: firebase.firestore.FieldValue.serverTimestamp() };

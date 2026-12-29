@@ -139,3 +139,16 @@ header{margin-left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-rig
 .tile.ready .st,.card.ready.scanned .tile .st{color:var(--ready)}
 .card.ready{border-radius:8px;box-shadow:0 0 0 4px var(--ready)}
 .card.ready .fin{border-color:var(--ready)}
+
+/* machines running per operator */
+.ops{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding-block:2px 10px;max-width:640px}
+.op{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:2px solid var(--run);border-radius:6px;background:var(--run-bg);text-align:center;min-width:0}
+.op b{font:700 30px/1 var(--display);color:var(--run)}
+.op span{font-weight:600;font-size:14px;line-height:1.2;max-width:100%;overflow-wrap:anywhere}
+.op.zero{border-color:var(--line);background:var(--surface)}
+.op.zero b{color:var(--muted)}
+.op.other{grid-column:1/-1;flex-direction:row;justify-content:center;gap:8px;padding:6px 10px;border-color:var(--line);background:var(--surface)}
+.op.other b{font-size:20px;color:var(--fg)}
+.op.other span{color:var(--muted)}
+.person .cnt{display:flex;align-items:center;gap:6px;min-height:40px;font-weight:600;font-size:14px}
+.person .cnt input{width:22px;height:22px;accent-color:var(--accent);flex:none}

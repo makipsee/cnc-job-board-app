@@ -21,6 +21,7 @@
       state.machines = Array.isArray(s.machines) ? s.machines : [];
       state.materials = Array.isArray(s.materials) ? s.materials : [];
       state.names = s.names || {};
+      state.counted = s.counted || {};
       state.settings = Object.assign(state.settings, s.settings || {});
     } catch (e) {}
     state.machines.sort(natural);
@@ -62,6 +63,7 @@
       row.appendChild(b1); row.appendChild(b2); box.appendChild(row); host.appendChild(box);
       return;
     }
+    var ops = operatorCounts(); if (ops) host.appendChild(ops);
     var g = el("div", "grid");
     state.machines.forEach(function (m) {
       var fin = !!(m.job && m.job.finished);
@@ -100,6 +102,29 @@
   function byName(by) {
     var hit = /^Emp (.+)$/.exec(by || "");
     return (hit && (state.names || {})[empKey(hit[1])]) || by;
+  }
+  // How many machines each ticked person is running: scanned in by them and showing as Running.
+  // Who is ticked (Barcodes tab, Employee names) is shared; its value is when, which sets the order.
+  function operatorCounts() {
+    var names = state.names || {}, counted = state.counted || {}, tally = {}, other = 0;
+    var nums = Object.keys(counted).filter(function (n) { return counted[n] && names[n]; })
+      .sort(function (a, b) { return counted[a] - counted[b]; });
+    if (!nums.length) return null;
+    nums.forEach(function (n) { tally[n] = 0; });
+    state.machines.forEach(function (m) {
+      var j = m.job;
+      if (!j || j.finished || !j.scannedIn || j.scannedOut || stageOf(j)) return;
+      var hit = /^Emp (.+)$/.exec(j.scannedInBy || ""), n = hit && empKey(hit[1]);
+      if (n && n in tally) tally[n]++; else other++;
+    });
+    var box = el("div", "ops"); box.setAttribute("role", "group"); box.setAttribute("aria-label", "Machines running per operator");
+    function add(label, k, cls) {
+      var o = el("div", "op" + (cls || "") + (k ? "" : " zero"));
+      o.appendChild(el("b", null, String(k))); o.appendChild(el("span", null, label)); box.appendChild(o);
+    }
+    nums.forEach(function (n) { add(names[n], tally[n]); });
+    if (other) add("Someone else, or no name saved", other, " other");
+    return box;
   }
   function whoAmI() { return state.settings.employee ? "Emp " + state.settings.employee : "CNC setups"; }
   function pushJob(m) { if (SB) SB.setJob(m.name, m.job).catch(function () {}); }
@@ -186,6 +211,8 @@
     if (map[PEOPLE]) {
       var names = map[PEOPLE].names || {};
       if (JSON.stringify(names) !== JSON.stringify(state.names || {})) { state.names = names; changed = true; }
+      var counted = map[PEOPLE].counted || {};
+      if (JSON.stringify(counted) !== JSON.stringify(state.counted || {})) { state.counted = counted; changed = true; }
     }
     state.machines.forEach(function (m) {
       if (!(m.name in map)) return;
@@ -706,7 +733,11 @@
     nums.forEach(function (num) {
       var row = el("div", "person"), rm = el("button", "btn small", "Remove"); rm.type = "button";
       rm.setAttribute("aria-label", "Remove " + names[num]);
-      row.appendChild(el("b", null, num)); row.appendChild(el("span", null, names[num])); row.appendChild(rm);
+      row.appendChild(el("b", null, num)); row.appendChild(el("span", null, names[num]));
+      var lab = el("label", "cnt"), box = document.createElement("input"); box.type = "checkbox"; box.checked = !!(state.counted || {})[num];
+      box.setAttribute("aria-label", "Count machines for " + names[num]);
+      box.onchange = function () { setCounted(num, box.checked); };
+      lab.appendChild(box); lab.appendChild(el("span", null, "Count")); row.appendChild(lab); row.appendChild(rm);
       rm.onclick = function () { setPerson(num, ""); };
       host.appendChild(row);
     });
@@ -716,6 +747,13 @@
     if (name) state.names[num] = name; else delete state.names[num];
     save(); renderAll();
     if (SB) SB.setPerson(PEOPLE, num, name).catch(function () { $("peopleMsg").textContent = "Not shared with the other phones. Check the connection and try again."; });
+  }
+  function setCounted(num, on) {
+    var at = on ? Date.now() : 0;
+    state.counted = Object.assign({}, state.counted);
+    if (on) state.counted[num] = at; else delete state.counted[num];
+    save(); renderAll();
+    if (SB) SB.setCounted(PEOPLE, num, at).catch(function () { $("peopleMsg").textContent = "Not shared with the other phones. Check the connection and try again."; });
   }
   function addPerson() {
     var num = empKey($("inPNum").value), name = $("inPName").value.trim();
