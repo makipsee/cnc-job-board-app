@@ -1,5 +1,5 @@
 /* Keeps the app working without a connection. Bump VERSION when you replace the files. */
-var VERSION = "cnc-job-board-v24";
+var VERSION = "cnc-job-board-v25";
 var SHELL = [
   "./", "index.html", "style.css", "app.js", "parser.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png",
@@ -17,8 +17,9 @@ self.addEventListener("install", function (e) {
 
 self.addEventListener("activate", function (e) {
   e.waitUntil(
+    // The CNC apps share one web address, so only this app's own old copies are removed.
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+      return Promise.all(keys.filter(function (k) { return k !== VERSION && k.indexOf("cnc-job-board-v") === 0; }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
