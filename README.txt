@@ -24,6 +24,7 @@ INSTALL ON EACH PHONE
   After that it works without a connection.
 
 GOOD TO KNOW
+  - Start setup saves the employee number set on that phone. The CNC quality app shows it as Set up by.
   - Each machine has a Setup button and a Tool crib button. Setup shows the setup barcode with
     Start setup under it. The machine then goes through these steps, on every phone with this app:
       New work order   gray, Ready for setup

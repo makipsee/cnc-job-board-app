@@ -168,7 +168,9 @@
   function setStage(m, stage) {
     if (!m.job) { closeLayer(); return; } // cleared on another phone while this was open
     var f = { stage: stage, setup: stage === "setup" };
-    if (stage === "setup") { f.setupAt = new Date().toISOString(); f.setupWasIn = !!m.job.scannedIn; f.approvedAt = ""; f.approvedBy = ""; }
+    if (stage === "setup") { f.setupAt = new Date().toISOString(); f.setupWasIn = !!m.job.scannedIn; f.approvedAt = ""; f.approvedBy = ""; f.setupBy = whoAmI(); }
+    // Who set the machine up, shown in CNC quality: whoever started, or whoever finished if the start has no employee.
+    if (stage === "wait" && !/^Emp /.test(m.job.setupBy || "")) f.setupBy = whoAmI();
     if (stage === "approved") {
       f.approvedAt = new Date().toISOString(); f.approvedBy = whoAmI();
       if (scannedSince(m.job)) f.stage = "";
@@ -544,7 +546,7 @@
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
         scannedInBy: same ? (m.job.scannedInBy || "") : "",
         stage: same ? stageOf(Object.assign({}, m.job, { finished: false })) : "ready", approvedAt: same ? (m.job.approvedAt || "") : "", approvedBy: same ? (m.job.approvedBy || "") : "",
-        setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
+        setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupBy: same ? (m.job.setupBy || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
         cycleTime: $("fCyc").value.trim(), material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };
       if (m.job.material) {
         state.materials = [m.job.material].concat((state.materials || []).filter(function (v) { return v !== m.job.material; })).slice(0, 40);
