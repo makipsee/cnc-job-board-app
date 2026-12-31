@@ -343,6 +343,16 @@
       return { text: out.data.text || "", box: box };
     });
   }
+  // The traveler reader also matches the sticker's "W/O:" line. The header is above the sticker,
+  // so the traveler is read from the part of the photo above it. (Painting the sticker over
+  // instead makes the reader find no text at all.)
+  function withoutBox(big, box, maxSide) {
+    if (!box || box.y0 < big.height * 0.2) return shrink(big, maxSide);
+    var c = document.createElement("canvas");
+    c.width = big.width; c.height = Math.round(box.y0);
+    c.getContext("2d").drawImage(big, 0, 0, big.width, c.height, 0, 0, c.width, c.height);
+    return shrink(c, maxSide);
+  }
   function shrink(big, maxSide) {
     var k = Math.min(1, maxSide / Math.max(big.width, big.height));
     if (k === 1) return big;
@@ -373,10 +383,84 @@
   // The sticker's narrow print reads better from a bigger image and with only the characters it uses.
   function readSticker(file, onStatus) {
     return readPhoto(file, onStatus, P.parseSticker, ["wo", "heat", "material"], "Reading the material sticker", 3000,
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/#-. ");
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/#-. ", checkDigits);
+  }
+
+  /* The reader mixes up this sticker's 9, 3, 8, 6 and 5. Their shapes differ in the holes they
+     enclose: 9 has one hole at the top, 6 one at the bottom, 4 one in the middle, the slashed 0
+     two holes side by side (split by the slash), 8 two holes stacked, and 1 2 3 5 7 none.
+     So each digit's picture is checked and the digit is corrected when its holes disagree. */
+  function glyphHoles(canvas, bb) {
+    var w = bb.x1 - bb.x0 + 1, h = bb.y1 - bb.y0 + 1;
+    if (w < 4 || h < 8) return null;
+    var d = canvas.getContext("2d").getImageData(bb.x0, bb.y0, w, h).data;
+    var hist = [], i, t;
+    for (i = 0; i < 256; i++) hist[i] = 0;
+    for (i = 0; i < w * h; i++) hist[d[i * 4]]++;
+    // Otsu threshold between ink and paper
+    var sum = 0, sB = 0, wB = 0, best = -1, th = 128, tot = w * h;
+    for (i = 0; i < 256; i++) sum += i * hist[i];
+    for (t = 0; t < 256; t++) {
+      wB += hist[t]; if (!wB) continue;
+      var wF = tot - wB; if (!wF) break;
+      sB += t * hist[t];
+      var mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
+      if (v > best) { best = v; th = t; }
+    }
+    // paper regions not reachable from the edge are holes
+    var W = w + 2, H = h + 2, ink = new Uint8Array(W * H), lab = new Int32Array(W * H), x, y;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) ink[(y + 1) * W + x + 1] = d[(y * w + x) * 4] < th ? 1 : 0;
+    var holes = [], n = 0;
+    for (var s0 = 0; s0 < W * H; s0++) {
+      if (ink[s0] || lab[s0]) continue;
+      n++; lab[s0] = n;
+      var st = [s0], cnt = 0, sx = 0, sy = 0;
+      while (st.length) {
+        var p = st.pop(), px = p % W, py = (p - px) / W;
+        cnt++; sx += px; sy += py;
+        if (px > 0 && !ink[p - 1] && !lab[p - 1]) { lab[p - 1] = n; st.push(p - 1); }
+        if (px < W - 1 && !ink[p + 1] && !lab[p + 1]) { lab[p + 1] = n; st.push(p + 1); }
+        if (py > 0 && !ink[p - W] && !lab[p - W]) { lab[p - W] = n; st.push(p - W); }
+        if (py < H - 1 && !ink[p + W] && !lab[p + W]) { lab[p + W] = n; st.push(p + W); }
+      }
+      if (n > 1 && cnt > w * h * 0.02) holes.push({ cx: sx / cnt / W, cy: sy / cnt / H });
+    }
+    return holes;
+  }
+  function digitFromHoles(ch, holes) {
+    if (!holes) return ch;
+    if (!holes.length) return { "8": "3", "9": "3", "6": "5", "0": ch, "4": ch }[ch] || (/\d/.test(ch) ? ch : ch);
+    if (holes.length === 1) {
+      var cy = holes[0].cy;
+      if (cy < 0.4) return "9";
+      if (cy > 0.6) return "6";
+      return ch === "0" ? "0" : "4";
+    }
+    var xs = holes.map(function (o) { return o.cx; });
+    var spread = Math.max.apply(null, xs) - Math.min.apply(null, xs);
+    return spread > 0.12 ? "0" : "8";
+  }
+  // Rebuilds the text of the W/O, HEAT # and RAW MTRL lines with each digit checked as above.
+  // Only digits (and £ § $, which the reader puts in for them) are changed, so letters in a heat # stay.
+  function checkDigits(data, canvas) {
+    var lines = [];
+    (data.blocks || []).forEach(function (b) { (b.paragraphs || []).forEach(function (pg) { (pg.lines || []).forEach(function (l) { lines.push(l); }); }); });
+    if (!lines.length) return data.text || "";
+    return lines.map(function (l) {
+      if (!/W.?[O0]|HEAT|MTRL/i.test(l.text)) return l.text.replace(/\s+$/, "");
+      var afterColon = false;
+      return (l.words || []).map(function (wd) {
+        return (wd.symbols || []).map(function (sy) {
+          var ch = sy.text;
+          if (ch === ":" || ch === ";") { afterColon = true; return ch; }
+          if (afterColon && /^[0-9£§$]$/.test(ch)) return digitFromHoles(ch, glyphHoles(canvas, sy.bbox));
+          return ch;
+        }).join("");
+      }).join(" ");
+    }).join("\n");
   }
   // file can be a photo file or a canvas that is already prepared.
-  function readPhoto(file, onStatus, parse, fields, label, maxSide, whitelist) {
+  function readPhoto(file, onStatus, parse, fields, label, maxSide, whitelist, rebuild) {
     var reads = [], modes = ["4", "6", "11"];
     // A list of canvases means: one pass on each, same layout mode.
     if (Array.isArray(file)) modes = file.map(function () { return "6"; });
@@ -391,9 +475,12 @@
         onStatus(label + "… pass " + (i + 1), 0);
         progressCb = function (p) { onStatus(label + "… pass " + (i + 1), p); };
         return worker.setParameters({ tessedit_pageseg_mode: modes[i], tessedit_char_whitelist: whitelist }).then(function () {
-          return worker.recognize(Array.isArray(canvas) ? canvas[i] : canvas);
-        }).then(function (out) {
-          reads.push(parse(out.data.text));
+          var img = Array.isArray(canvas) ? canvas[i] : canvas;
+          return (rebuild ? worker.recognize(img, {}, { text: true, blocks: true }) : worker.recognize(img)).then(function (out) {
+            return rebuild ? rebuild(out.data, img) : out.data.text;
+          });
+        }).then(function (text) {
+          reads.push(parse(text));
           return pass(i + 1);
         });
       }
@@ -454,10 +541,8 @@
         msg.textContent = text; barFill.style.width = Math.round(p * 100) + "%";
       }).then(function (c) {
         var v = c.values;
-        var known = (state.materials || []).slice();
-        state.machines.forEach(function (x) { if (x.job && x.job.material) known.push(x.job.material); });
-        var snapped = P.snap(v.material, known);
-        if (snapped !== v.material) { v.material = snapped; c.check.material = false; }
+        // Materials saved before are only offered in the box's list. They used to replace close reads,
+        // which turned a correct 3/4 RD303SS into a remembered 5/8 RD303S.
         // Bar sizes are never written like 8/16, so an even/even size is a misread (often 9 read as 8).
         var frac = (v.material || "").match(/(\d+)\/(\d+)/);
         if (frac && +frac[1] % 2 === 0 && +frac[2] % 2 === 0) c.check.material = true;
@@ -493,8 +578,9 @@
       firstLook(file, function (p) { barFill.style.width = Math.round(p * 100) + "%"; }).then(function (look) {
         var hasHeader = /ORDER\s*QTY|MAN\w*\s*QTY/i.test(look.text);
         var hasSticker = !!look.box || /HEAT|MTRL/i.test(look.text);
+        hasStickerToo = hasSticker;
         var steps = Promise.resolve();
-        if (hasHeader || !hasSticker) steps = steps.then(function () { return handleTraveler(shrink(look.big, 2200)); }).then(function (n) { notes.push(n); });
+        if (hasHeader || !hasSticker) steps = steps.then(function () { return handleTraveler(withoutBox(look.big, look.box, 2200)); }).then(function (n) { notes.push(n); });
         if (hasSticker) steps = steps.then(function () {
           return handleSticker(look.box ? [2, 3, 0, 1].map(function (bl) { return cropBox(look.big, look.box, bl); }) : shrink(look.big, 3000));
         }).then(function (n) { notes.push(n); });
@@ -509,6 +595,7 @@
         busy(false);
       });
     }
+    var hasStickerToo = false;
     function handleTraveler(src) {
       msg.className = "note"; msg.textContent = "Reading the traveler…";
       barFill.style.width = "0%";
@@ -525,6 +612,8 @@
           else if (c.check[k]) { doubt.push(k); map[k].classList.add("check"); $(vals[k] + "-hint").textContent = "CHECK"; }
         });
         var names = { wo: "work order", orderQty: "order qty", manfQty: "manfact qty" };
+        // The sticker read that follows can still fill the work order, so that one is left to it.
+        if (missing.length === 1 && missing[0] === "wo" && hasStickerToo) missing = [];
         if (missing.length) return { cls: "err", text: "Could not read the " + missing.map(function (k) { return names[k]; }).join(", ") + ". Type it in, or retake the photo flat and close." };
         if (doubt.length) return { cls: "warn", text: "Check the " + doubt.map(function (k) { return names[k]; }).join(", ") + " against the traveler." };
         return { cls: "", text: "Traveler read." };
