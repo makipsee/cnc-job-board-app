@@ -3,7 +3,7 @@ var VERSION = "cnc-job-board-v27";
 var SHELL = [
   "./", "index.html", "style.css", "app.js", "parser.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png",
-  "vendor/qrcode.js", "qr.js", "shared.js", "crib.js", "back.js",
+  "vendor/qrcode.js", "qr.js", "shared.js", "back.js",
   "vendor/firebase-app-compat.js", "vendor/firebase-auth-compat.js", "vendor/firebase-firestore-compat.js", "vendor/tesseract.min.js", "vendor/worker.min.js",
   "vendor/lang/eng.traineddata.gz",
   "fonts/barlow-condensed-latin-700-normal.woff2", "fonts/barlow-latin-400-normal.woff2",

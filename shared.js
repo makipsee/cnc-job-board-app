@@ -89,7 +89,7 @@
         }, { merge: true });
       });
     },
-    /* One person's scrambled tool crib login (see crib.js). An empty entry removes it. */
+    /* One person's tool crib login { id, pw }. An empty entry removes it. */
     setLogin: function (listName, num, entry) {
       return init().then(function () {
         var logins = {}; logins[num] = entry || firebase.firestore.FieldValue.delete();
