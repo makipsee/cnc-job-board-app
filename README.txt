@@ -35,6 +35,7 @@ GOOD TO KNOW
     A scan in before approval does not skip the approval.
     While a machine is In setup, the setup barcode is the finish code: the same values with the
     Manfact qty on the end.
+  - The tool crib codes are normal (Code 128) barcodes. The setup and work order codes are QR codes.
   - Jobs are shared (see SHARED BOARD). Settings and barcode values stay on that phone.
   - The phone's back button closes the open machine screen or enlarged code. On the board it leaves
     the app as usual. Closing this way does not save what was typed, same as Close.

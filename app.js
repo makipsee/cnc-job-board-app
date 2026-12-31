@@ -665,8 +665,8 @@
         bcHost.appendChild(setupBox(m));
         bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
       } else if (mode === "crib") {
-        bcHost.appendChild(makeBc("Tool crib ID", s.toolId));
-        bcHost.appendChild(makeBc("Tool crib password", s.toolPw, true));
+        bcHost.appendChild(makeBc("Tool crib ID", s.toolId, Barcode128));
+        bcHost.appendChild(makeBc("Tool crib password", s.toolPw, Barcode128));
       }
     }
     // Keep an open setup code in step with the numbers typed above it.
@@ -799,23 +799,24 @@
 
   /* ---------- barcodes ---------- */
   var BC = { format: "CODE128", width: 3, height: 110, fontSize: 26, font: "IBM Plex Mono", margin: 10, background: "#ffffff", lineColor: "#000000" };
-  function makeBc(label, val, hide) {
+  // The tool crib codes are normal barcodes (Barcode128); the rest are QR codes (JsBarcode, see qr.js).
+  function makeBc(label, val, draw) {
     var d = el("div", "bc"); d.appendChild(el("span", "lbl", label));
     if (!val) { d.appendChild(el("p", "note", "Not set yet. Add it on the Barcodes tab.")); return d; }
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.appendChild(s);
-    try { JsBarcode(s, val, Object.assign({ displayValue: !hide }, BC)); }
+    try { (draw || JsBarcode)(s, val, BC); }
     catch (e) { d.removeChild(s); d.appendChild(el("p", "note", "This value cannot be made into a barcode.")); }
     return d;
   }
-  function drawBarcode(svgId, val, hide) {
+  function drawBarcode(svgId, val) {
     var s = $(svgId); s.textContent = "";
     if (!val) return;
-    try { JsBarcode(s, val, Object.assign({ displayValue: !hide }, BC)); } catch (e) {}
+    try { Barcode128(s, val, BC); } catch (e) {}
   }
   function renderBarcodes() {
     var s = state.settings;
     renderPeople(); renderShare();
-    drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
+    drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw);
     $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
       : (!s.employee && !s.step && !s.toolId && !s.toolPw ? "Type your employee number and operation code below to make your barcodes." : "");
     [["inEmp", "employee"], ["inStep", "step"], ["inTool", "toolId"], ["inPw", "toolPw"]].forEach(function (p) {
@@ -881,7 +882,7 @@
   function onSettingsInput() {
     var s = state.settings;
     s.employee = $("inEmp").value.trim(); s.step = $("inStep").value.trim(); s.toolId = $("inTool").value.trim(); s.toolPw = $("inPw").value.trim(); renderShare();
-    drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
+    drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw);
     save(); $("bcMsg").textContent = saveFailed ? "This browser would not save your changes." : "";
   }
 
