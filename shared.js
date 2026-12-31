@@ -89,6 +89,15 @@
         }, { merge: true });
       });
     },
+    /* One person's scrambled tool crib login (see crib.js). An empty entry removes it. */
+    setLogin: function (listName, num, entry) {
+      return init().then(function () {
+        var logins = {}; logins[num] = entry || firebase.firestore.FieldValue.delete();
+        return db.collection(COL).doc(key(listName)).set({
+          name: listName, job: { logins: logins }, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+      });
+    },
     setFields: function (name, fields) {
       return init().then(function () {
         var u = { updatedAt: firebase.firestore.FieldValue.serverTimestamp() };

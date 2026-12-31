@@ -39,6 +39,18 @@
       </div>
       <p class="note" id="bcMsg"></p>
       <hr class="sep">
+      <h2>Share login for Pull tools</h2>
+      <p class="note">Operators get your tool crib barcodes from Pull tools on the jobs you set up. Your login is scrambled with the shop code before it is shared. Use the same shop code on every phone, and only give it to people who may use your login.</p>
+      <div class="row">
+        <div class="field"><label for="inShop">Shop code</label><input id="inShop" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+        <button class="btn" id="newShop" type="button">Make a code</button>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="shareCrib" type="button">Share my login</button>
+        <button class="btn" id="stopCrib" type="button">Stop sharing</button>
+      </div>
+      <p class="note" id="cribMsg" role="status"></p>
+      <hr class="sep">
       <h2>Employee names</h2>
       <p class="note">Both apps show the name instead of the employee number. The list is shared with every phone. Barcodes still use the number. Tick Count to show how many machines that person is running at the top of the board.</p>
       <div id="people"></div>
@@ -67,6 +79,7 @@
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="shared.js"></script>
+<script src="crib.js"></script>
 <script src="back.js"></script>
 <script src="app.js"></script>
 </body>

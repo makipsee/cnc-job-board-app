@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var LS = "cnc-job-board-v1";
-  var state = { machines: [], settings: { employee: "", step: "", toolId: "", toolPw: "" } };
+  var state = { machines: [], settings: { employee: "", step: "", toolId: "", toolPw: "", shopCode: "" } };
   var P = window.TravelerParser;
   var SHOP_MACHINES = ["5-14","5-15","5-16","5-17","5-18","5-19","5-20","5-21","5-24","5-25","5-29","5-30",
     "5-31","5-32","5-33","5-34","5-35","5-36","5-37","5-38","5-39","5-40","5-41"];
@@ -21,6 +21,7 @@
       state.machines = Array.isArray(s.machines) ? s.machines : [];
       state.materials = Array.isArray(s.materials) ? s.materials : [];
       state.names = s.names || {};
+      state.crib = s.crib || {};
       state.counted = s.counted || {};
       state.settings = Object.assign(state.settings, s.settings || {});
     } catch (e) {}
@@ -215,6 +216,10 @@
       if (JSON.stringify(names) !== JSON.stringify(state.names || {})) { state.names = names; changed = true; }
       var counted = map[PEOPLE].counted || {};
       if (JSON.stringify(counted) !== JSON.stringify(state.counted || {})) { state.counted = counted; changed = true; }
+    }
+    if (map[Crib.LIST]) {
+      var crib = map[Crib.LIST].logins || {};
+      if (JSON.stringify(crib) !== JSON.stringify(state.crib || {})) { state.crib = crib; changed = true; }
     }
     state.machines.forEach(function (m) {
       if (!(m.name in map)) return;
@@ -808,11 +813,11 @@
   }
   function renderBarcodes() {
     var s = state.settings;
-    renderPeople();
+    renderPeople(); renderShare();
     drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
     $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
       : (!s.employee && !s.step && !s.toolId && !s.toolPw ? "Type your employee number and operation code below to make your barcodes." : "");
-    [["inEmp", "employee"], ["inStep", "step"], ["inTool", "toolId"], ["inPw", "toolPw"]].forEach(function (p) {
+    [["inEmp", "employee"], ["inStep", "step"], ["inTool", "toolId"], ["inPw", "toolPw"], ["inShop", "shopCode"]].forEach(function (p) {
       if ($(p[0]) !== document.activeElement) $(p[0]).value = s[p[1]] || "";
     });
   }
@@ -846,6 +851,35 @@
     save(); renderAll();
     if (SB) SB.setCounted(PEOPLE, num, at).catch(function () { $("peopleMsg").textContent = "Not shared with the other phones. Check the connection and try again."; });
   }
+  /* ---------- share the tool crib login ---------- */
+  var shareRun = 0;
+  function shareMsg(text, err) { $("cribMsg").className = "note" + (err ? " err" : ""); $("cribMsg").textContent = text; }
+  function renderShare() {
+    var s = state.settings, num = empKey(s.employee), entry = (state.crib || {})[num], run = ++shareRun;
+    $("stopCrib").hidden = !entry;
+    if (!entry) { shareMsg("Not shared."); return; }
+    if (!s.shopCode) { shareMsg("A login is shared for " + num + ". Type the shop code to check it."); return; }
+    Crib.open(s.shopCode, num, entry).then(function (v) {
+      if (run === shareRun) shareMsg(v.id === s.toolId && v.pw === s.toolPw ? "Shared for " + num + " \u2713" : "The shared login for " + num + " is different from the one above. Tap Share my login to update it.");
+    }, function () { if (run === shareRun) shareMsg("The login shared for " + num + " uses a different shop code.", true); });
+  }
+  function putLogin(num, entry) {
+    state.crib = Object.assign({}, state.crib);
+    if (entry) state.crib[num] = entry; else delete state.crib[num];
+    save(); renderShare();
+    if (SB) SB.setLogin(Crib.LIST, num, entry).catch(function () { shareRun++; shareMsg("Not shared with the other phones. Check the connection and try again.", true); });
+  }
+  function shareLogin() {
+    var s = state.settings, num = empKey(s.employee), all = state.crib || {}; shareRun++;
+    if (!num || !s.toolId || !s.toolPw) { shareMsg("Type your employee number, tool crib ID and tool crib password above first.", true); return; }
+    if (!Crib.ok(s.shopCode)) { shareMsg("The shop code needs at least 10 letters or numbers. Tap Make a code, or type the one your shop already uses.", true); return; }
+    // Everyone has to use one code, so it must open the logins other people already shared.
+    var other = Object.keys(all).filter(function (n) { return n !== num; })[0];
+    (other ? Crib.open(s.shopCode, other, all[other]) : Promise.resolve()).then(function () {
+      return Crib.lock(s.shopCode, num, { id: s.toolId, pw: s.toolPw }).then(function (entry) { putLogin(num, entry); });
+    }, function () { shareMsg("That is not the shop code the other logins use. Get the code from " + byName("Emp " + other) + ".", true); })
+      .catch(function () { shareMsg("The login could not be scrambled on this phone, so it was not shared.", true); });
+  }
   function addPerson() {
     var num = empKey($("inPNum").value), name = $("inPName").value.trim();
     $("peopleMsg").textContent = num && name ? "" : "Type both the employee number and the name.";
@@ -855,7 +889,7 @@
   }
   function onSettingsInput() {
     var s = state.settings;
-    s.employee = $("inEmp").value.trim(); s.step = $("inStep").value.trim(); s.toolId = $("inTool").value.trim(); s.toolPw = $("inPw").value.trim();
+    s.employee = $("inEmp").value.trim(); s.step = $("inStep").value.trim(); s.toolId = $("inTool").value.trim(); s.toolPw = $("inPw").value.trim(); s.shopCode = $("inShop").value.trim();
     drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
     save(); $("bcMsg").textContent = saveFailed ? "This browser would not save your changes." : "";
   }
@@ -872,7 +906,13 @@
 
   $("tabM").onclick = function () { tab("m"); }; $("tabB").onclick = function () { tab("b"); };
   $("editBtn").onclick = openEditor;
-  ["inEmp", "inStep", "inTool", "inPw"].forEach(function (id) { $(id).oninput = onSettingsInput; });
+  ["inEmp", "inStep", "inTool", "inPw", "inShop"].forEach(function (id) { $(id).oninput = onSettingsInput; });
+  $("newShop").onclick = function () {
+    if (Object.keys(state.crib || {}).length) { shareRun++; shareMsg("Your shop already has a code. Get it from someone who shared their login.", true); return; }
+    $("inShop").value = Crib.newCode(); onSettingsInput(); shareMsg("Tap Share my login, then type this code on the other phones.");
+  };
+  $("shareCrib").onclick = shareLogin;
+  $("stopCrib").onclick = function () { putLogin(empKey(state.settings.employee), ""); };
   $("addPerson").onclick = addPerson;
   ["inPNum", "inPName"].forEach(function (id) { $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") addPerson(); }); });
 

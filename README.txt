@@ -39,7 +39,10 @@ GOOD TO KNOW
   - The phone's back button closes the open machine screen or enlarged code. On the board it leaves
     the app as usual. Closing this way does not save what was typed, same as Close.
   - Use Edit machines > Back up to save a file you can Restore on another phone.
-  - The tool crib password is stored as plain text on that phone.
+  - The tool crib password and shop code are stored as plain text on that phone.
+  - Share my login (Barcodes tab) sends your tool crib login to the operator app's Pull tools button.
+    It is scrambled with the shop code first, because anyone can read the shared board. Never put the
+    shop code in these files or on the shared board.
   - Reading is most accurate with the sheet flat, well lit and the header filling the photo.
     Boxes marked CHECK or NOT FOUND need a look before you save.
 
