@@ -21,6 +21,7 @@
       state.machines = Array.isArray(s.machines) ? s.machines : [];
       state.materials = Array.isArray(s.materials) ? s.materials : [];
       state.names = s.names || {};
+      state.crib = s.crib || {};
       state.counted = s.counted || {};
       state.settings = Object.assign(state.settings, s.settings || {});
     } catch (e) {}
@@ -98,6 +99,7 @@
   // Jobs store "Emp W116". The name for that number comes from the shared employee list, which is
   // kept in Firebase and never in these files, because this site and its code are public.
   var PEOPLE = "_employees"; // its entry sits next to the machines on the shared board
+  var CRIB = "_crib"; // tool crib logins, also next to the machines. Not locked: anyone who opens the site can read them (Mackenzie's choice)
   function empKey(num) { return String(num || "").trim().toUpperCase(); }
   function byName(by) {
     var hit = /^Emp (.+)$/.exec(by || "");
@@ -215,6 +217,10 @@
       if (JSON.stringify(names) !== JSON.stringify(state.names || {})) { state.names = names; changed = true; }
       var counted = map[PEOPLE].counted || {};
       if (JSON.stringify(counted) !== JSON.stringify(state.counted || {})) { state.counted = counted; changed = true; }
+    }
+    if (map[CRIB]) {
+      var crib = map[CRIB].logins || {};
+      if (JSON.stringify(crib) !== JSON.stringify(state.crib || {})) { state.crib = crib; changed = true; }
     }
     state.machines.forEach(function (m) {
       if (!(m.name in map)) return;
@@ -808,7 +814,7 @@
   }
   function renderBarcodes() {
     var s = state.settings;
-    renderPeople();
+    renderPeople(); renderShare();
     drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
     $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
       : (!s.employee && !s.step && !s.toolId && !s.toolPw ? "Type your employee number and operation code below to make your barcodes." : "");
@@ -846,6 +852,25 @@
     save(); renderAll();
     if (SB) SB.setCounted(PEOPLE, num, at).catch(function () { $("peopleMsg").textContent = "Not shared with the other phones. Check the connection and try again."; });
   }
+  /* ---------- share the tool crib login ---------- */
+  function shareMsg(text, err) { $("cribMsg").className = "note" + (err ? " err" : ""); $("cribMsg").textContent = text; }
+  function renderShare() {
+    var s = state.settings, num = empKey(s.employee), entry = (state.crib || {})[num];
+    $("stopCrib").hidden = !entry;
+    shareMsg(!entry ? "Not shared." : entry.id === s.toolId && entry.pw === s.toolPw ? "Shared for " + num + " \u2713"
+      : "The shared login for " + num + " is different from the one above. Tap Share my login to update it.");
+  }
+  function putLogin(num, entry) {
+    state.crib = Object.assign({}, state.crib);
+    if (entry) state.crib[num] = entry; else delete state.crib[num];
+    save(); renderShare();
+    if (SB) SB.setLogin(CRIB, num, entry).catch(function () { shareMsg("Not shared with the other phones. Check the connection and try again.", true); });
+  }
+  function shareLogin() {
+    var s = state.settings, num = empKey(s.employee);
+    if (!num || !s.toolId || !s.toolPw) { shareMsg("Type your employee number, tool crib ID and tool crib password above first.", true); return; }
+    putLogin(num, { id: s.toolId, pw: s.toolPw });
+  }
   function addPerson() {
     var num = empKey($("inPNum").value), name = $("inPName").value.trim();
     $("peopleMsg").textContent = num && name ? "" : "Type both the employee number and the name.";
@@ -855,7 +880,7 @@
   }
   function onSettingsInput() {
     var s = state.settings;
-    s.employee = $("inEmp").value.trim(); s.step = $("inStep").value.trim(); s.toolId = $("inTool").value.trim(); s.toolPw = $("inPw").value.trim();
+    s.employee = $("inEmp").value.trim(); s.step = $("inStep").value.trim(); s.toolId = $("inTool").value.trim(); s.toolPw = $("inPw").value.trim(); renderShare();
     drawBarcode("bcTool", s.toolId); drawBarcode("bcPw", s.toolPw, true);
     save(); $("bcMsg").textContent = saveFailed ? "This browser would not save your changes." : "";
   }
@@ -873,6 +898,8 @@
   $("tabM").onclick = function () { tab("m"); }; $("tabB").onclick = function () { tab("b"); };
   $("editBtn").onclick = openEditor;
   ["inEmp", "inStep", "inTool", "inPw"].forEach(function (id) { $(id).oninput = onSettingsInput; });
+  $("shareCrib").onclick = shareLogin;
+  $("stopCrib").onclick = function () { putLogin(empKey(state.settings.employee), null); };
   $("addPerson").onclick = addPerson;
   ["inPNum", "inPName"].forEach(function (id) { $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") addPerson(); }); });
 

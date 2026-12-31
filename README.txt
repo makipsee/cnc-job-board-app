@@ -40,8 +40,8 @@ GOOD TO KNOW
     the app as usual. Closing this way does not save what was typed, same as Close.
   - Use Edit machines > Back up to save a file you can Restore on another phone.
   - The tool crib password is stored as plain text on that phone.
-  - Reading is most accurate with the sheet flat, well lit and the header filling the photo.
-    Boxes marked CHECK or NOT FOUND need a look before you save.
+  - Share my login (Barcodes tab) sends your tool crib login to the operator app's Pull tools button.
+    It is not locked: anyone who opens the site could read it.
 
 SHARED BOARD (new)
   Jobs are shared through the free Firebase project "cnc-board". A job saved on any phone, in
