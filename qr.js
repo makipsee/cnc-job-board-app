@@ -3,6 +3,7 @@
    Uses qrcode-generator (vendor/qrcode.js, MIT). */
 (function () {
   "use strict";
+  window.Barcode128 = window.JsBarcode; // the real one (vendor/JsBarcode.all.min.js), for the tool crib codes
   var NS = "http://www.w3.org/2000/svg";
   window.JsBarcode = function (svg, value, opts) {
     opts = opts || {};

@@ -26,7 +26,7 @@
   <section id="viewBarcodes" hidden>
     <div class="bcwrap">
       <h2>Tool crib barcodes</h2>
-      <p class="note">QR codes. Hold the screen steady and scan with your handheld scanner. Change a value below and the barcode updates. The employee number and operation code go into the start and finish setup barcodes on each machine.</p>
+      <p class="note">Hold the screen steady and scan with your handheld scanner. Change a value below and the barcode updates. The employee number and operation code go into the start and finish setup barcodes on each machine.</p>
       <div class="bc"><span class="lbl">Tool crib ID</span><svg id="bcTool" role="img" aria-label="Tool crib ID barcode"></svg></div>
       <div class="bc"><span class="lbl">Tool crib password</span><svg id="bcPw" role="img" aria-label="Tool crib password barcode"></svg></div>
       <div class="row">
@@ -67,6 +67,7 @@
 
 <div id="layer"></div>
 
+<script src="vendor/JsBarcode.all.min.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="qr.js"></script>
 <script src="vendor/tesseract.min.js"></script>
